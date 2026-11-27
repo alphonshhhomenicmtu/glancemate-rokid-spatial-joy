@@ -3,6 +3,10 @@
 > **Voice-First AR Glasses Travel, Menu, Receipt & Tech-Sign Copilot**
 > Built for **Rokid Spatial Joy 2026 (AIUI Agent Track + Agora Conversational AI Special Prize)**.
 
+Live repository: https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy
+
+Live Pages: https://alphonshhhomenicmtu.github.io/glancemate-rokid-spatial-joy/
+
 ## Why GlanceMate Wins Both 70% Judge Quality & 30% Live User Invocations
 
 1. **Ultra-High-Frequency Daily Glasses Intents (5-in-1)**:

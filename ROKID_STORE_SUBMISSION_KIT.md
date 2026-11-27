@@ -1,6 +1,6 @@
 # GlanceMate / 镜译通 — Rokid AIUI Store publication kit
 
-Turnkey paste pack for the Spatial Joy 2026 AIUI weekly board. Measured on 2026-11-27 from `/Users/mac/GENAI/agent-earn/domestic/rokid-spatial-joy-2026`. This file is the listing. `STORE_SUBMISSION_COPY.md` is the longer bilingual brief. `DEPLOY_TO_AIUI_STUDIO.md` is the host-and-import sequence.
+Turnkey paste pack for the Spatial Joy 2026 AIUI weekly board. Public repo: https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy. Pages showcase (narrated demo, both HUD stills, store icon): https://alphonshhhomenicmtu.github.io/glancemate-rokid-spatial-joy/. This file is the listing. `STORE_SUBMISSION_COPY.md` is the longer bilingual brief. `DEPLOY_TO_AIUI_STUDIO.md` is the host-and-import sequence.
 
 Studio form rules below are from the AIUI publish guide (`jsar-project/AIUI`, `documentation/0-guide/bundle/publish.en-US.md`): agent name ≤ 20 characters, feature description ≤ 500 characters, opening message preferably ≤ 300, custom icon required, 3 to 5 preview files with at least one image and one video. Do not put “Official”, “TOP 1”, “100% accurate”, or “permanently available” in the public fields. The weekly TOP1 cash cap is a contest fact, not store copy.
 
