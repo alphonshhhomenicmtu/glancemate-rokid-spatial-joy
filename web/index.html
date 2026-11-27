@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GlanceMate / 镜译通 — Rokid AR Waveguide HUD Simulator</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot"></span>
+        <div>
+          <h1>GlanceMate / 镜译通</h1>
+          <p class="subtitle">Rokid Spatial Joy 2026 · AIUI Agent + Agora Conversational AI Simulator</p>
+        </div>
+      </div>
+      <div class="status-pills">
+        <span class="pill" id="mode-pill">OFFLINE MOCK</span>
+        <span class="pill" id="p95-pill">p95: &lt; 5 ms</span>
+      </div>
+    </header>
+
+    <main class="grid">
+      <!-- Left: Monochrome Emerald AR Waveguide Glasses Viewport -->
+      <section class="panel glasses-panel">
+        <div class="panel-head">
+          <h2>AR Waveguide HUD (4-Line × 18-CJK / 36-ASCII)</h2>
+          <span class="badge" id="budget-badge">WITHIN BUDGET</span>
+        </div>
+
+        <div class="glasses-frame">
+          <div class="waveguide-lens">
+            <div class="hud-header-bar">
+              <span id="hud-intent-tag">MENU_TRANSLATE_PRICE</span>
+              <span id="hud-clock">07:00</span>
+            </div>
+            <div class="hud-lines" id="hud-lines">
+              <div class="hud-line">GlanceMate Ready</div>
+              <div class="hud-line">请说话或点击右侧场景测试</div>
+            </div>
+            <div class="hud-footer-bar">
+              <span id="hud-tts-label">TTS: 1.2s</span>
+              <span id="hud-agora-state">Agora: listening</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="tts-box">
+          <strong>Spoken TTS Output:</strong>
+          <p id="tts-text">GlanceMate ready. Speak or pick a preset scenario.</p>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <span class="m-label">Lines</span>
+            <span class="m-val" id="m-lines">2 / 4</span>
+          </div>
+          <div class="metric-card">
+            <span class="m-label">Max Width</span>
+            <span class="m-val" id="m-width">22 / 36u</span>
+          </div>
+          <div class="metric-card">
+            <span class="m-label">TTS Duration</span>
+            <span class="m-val" id="m-tts">1.2s / 12s</span>
+          </div>
+          <div class="metric-card">
+            <span class="m-label">Latency</span>
+            <span class="m-val" id="m-latency">2.1 ms</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Voice & OCR Test Console -->
+      <section class="panel control-panel">
+        <div class="panel-head">
+          <h2>Voice + Camera OCR Console</h2>
+          <span class="badge muted" id="confidence-badge">Conf: 0.99</span>
+        </div>
+
+        <div class="preset-group">
+          <label>Quick High-Frequency Scenarios (5 Intents):</label>
+          <div class="presets">
+            <button type="button" class="preset-btn" data-preset="menu_zh">🍜 日料菜单+花生预警</button>
+            <button type="button" class="preset-btn" data-preset="menu_en">🍤 Menu + Shellfish FX</button>
+            <button type="button" class="preset-btn" data-preset="receipt_aa">🧾 小票3人AA核账</button>
+            <button type="button" class="preset-btn" data-preset="sign_nav">✈️ 机场T2路牌指引</button>
+            <button type="button" class="preset-btn" data-preset="tech_err">🔧 故障码 P0300 排查</button>
+            <button type="button" class="preset-btn" data-preset="agora_barge">🎙️ Agora 语音打断</button>
+          </div>
+        </div>
+
+        <form id="skill-form" class="skill-form">
+          <label for="utterance">Voice Utterance (语音输入)</label>
+          <input id="utterance" type="text" value="帮我翻译这个菜单多少钱，我有花生过敏" required />
+
+          <label for="ocr-text">Camera OCR Text (可选视野OCR)</label>
+          <textarea id="ocr-text" rows="3">Pad Thai with crushed peanut & shrimp ฿280</textarea>
+
+          <div class="form-row">
+            <div>
+              <label for="split-count">AA Split (人数)</label>
+              <input id="split-count" type="number" min="1" max="50" value="3" />
+            </div>
+            <div>
+              <label for="dietary-profile">Dietary Profile (忌口)</label>
+              <input id="dietary-profile" type="text" value="peanut,shellfish" />
+            </div>
+          </div>
+
+          <div class="actions">
+            <button type="submit" class="btn-primary">Run AIUI Skill</button>
+            <button type="button" id="barge-in-btn" class="btn-secondary">Simulate Agora Barge-In</button>
+          </div>
+        </form>
+
+        <div class="telemetry-log">
+          <div class="log-head">Raw Skill JSON &amp; Telemetry</div>
+          <pre id="raw-json">{ "status": "ready" }</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

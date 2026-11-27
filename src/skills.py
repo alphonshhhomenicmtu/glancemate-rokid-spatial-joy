@@ -1,0 +1,330 @@
+"""Skill handlers for all 5 GlanceMate smart-glasses intents + optional VLM plug-in."""
+
+import re
+import time
+from typing import Any, Dict, List, Optional, Tuple
+import httpx
+
+from .agora_adapter import agora_manager
+from .config import Settings, get_settings
+from .fx_and_allergen import (
+    audit_receipt,
+    convert_to_cny,
+    detect_allergens,
+    detect_currency_and_amount,
+    translate_dish_name,
+)
+from .hud_formatter import format_hud_frame
+from .intent_router import classify_intent, detect_language
+from .models import (
+    AIUISkillRequest,
+    AIUISkillResponse,
+    AgoraSessionRequest,
+    AgoraTurnAction,
+    HUDFrame,
+    IntentType,
+    LanguageMode,
+)
+
+# Concise sign/transit/airport translation knowledge base for offline deterministic mode
+_SIGN_PATTERNS: List[Tuple[str, Dict[str, Any]]] = [
+    (
+        r"terminal\s*2|t2|departures|boarding\s*gate|gate\s*([a-z0-9]+)",
+        {
+            "zh_title": "T2航站楼 / 登机口指引",
+            "en_title": "T2 Departures & Gate",
+            "zh_steps": "直行200米右转，乘扶梯上2层安检",
+            "en_steps": "Walk 200m straight, turn right, escalator up to Security.",
+        },
+    ),
+    (
+        r"exit\s*([a-z0-9]+)|出口|metro|subway|transfer|换乘|platform\s*(\d+)",
+        {
+            "zh_title": "地铁站台 / 出口换乘",
+            "en_title": "Subway Exit & Transfer",
+            "zh_steps": "沿地面蓝线走80米，下楼到2号站台",
+            "en_steps": "Follow blue floor line 80m, stairs down to Platform 2.",
+        },
+    ),
+    (
+        r"no\s*entry|do\s*not\s*enter|staff\s*only|禁止入内|非请勿入",
+        {
+            "zh_title": "禁止通行区域",
+            "en_title": "Restricted: Staff Only",
+            "zh_steps": "前方员工通道禁入，请绕行左侧",
+            "en_steps": "Restricted staff area ahead. Take the left corridor.",
+        },
+    ),
+]
+
+# Hardware / dashboard / error-code diagnostic knowledge base
+_TECH_ERROR_DB: Dict[str, Dict[str, str]] = {
+    "E401": {
+        "zh_name": "E401 鉴权/Token失效",
+        "en_name": "E401 Auth Token Expired",
+        "zh_fix": "刷新设备Token并检查系统时间同步",
+        "en_fix": "Refresh device token and verify NTP clock sync.",
+    },
+    "E502": {
+        "zh_name": "E502 网关上游超时",
+        "en_name": "E502 Upstream Gateway Timeout",
+        "zh_fix": "检查Wi-Fi上行或切换5G热点重试",
+        "en_fix": "Check Wi-Fi uplink or switch to 5G hotspot.",
+    },
+    "P0300": {
+        "zh_name": "P0300 发动机随机失火",
+        "en_name": "P0300 Random Cylinder Misfire",
+        "zh_fix": "减速靠边，检查点火线圈与火花塞",
+        "en_fix": "Pull over safely; inspect ignition coils and spark plugs.",
+    },
+    "OVERHEAT": {
+        "zh_name": "设备温度过高告警",
+        "en_name": "Thermal Overheat Warning",
+        "zh_fix": "暂停高负载推流，散热风口保持通畅",
+        "en_fix": "Pause heavy streaming and clear thermal vents.",
+    },
+}
+
+
+async def _optional_vlm_enrich(
+    utterance: str, ocr_text: Optional[str], settings: Settings
+) -> Optional[str]:
+    """Call OpenAI-compatible VLM/LLM (e.g. Qwen2.5-VL on Blackwell GPU) when configured."""
+    if not settings.has_vlm:
+        return None
+    url = settings.vlm_base_url.rstrip("/") + "/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    if settings.vlm_api_key:
+        headers["Authorization"] = f"Bearer {settings.vlm_api_key}"
+    payload = {
+        "model": settings.vlm_model,
+        "messages": [
+            {
+                "role": "system",
+                "content": "You are GlanceMate for AR glasses. Reply in <= 20 words.",
+            },
+            {
+                "role": "user",
+                "content": f"Utterance: {utterance}\nOCR: {ocr_text or 'N/A'}",
+            },
+        ],
+        "max_tokens": 80,
+        "temperature": 0.2,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=3.5) as client:
+            resp = await client.post(url, json=payload, headers=headers)
+            resp.raise_for_status()
+            data = resp.json()
+            return data["choices"][0]["message"]["content"].strip()
+    except Exception:
+        return None
+
+
+def _handle_menu_translate_price(req: AIUISkillRequest, lang: str) -> Tuple[HUDFrame, Dict[str, Any]]:
+    combined = f"{req.utterance} {req.ocr_text or ''}".strip()
+    currency, amount = detect_currency_and_amount(combined)
+    if currency is None or amount is None:
+        currency, amount = "JPY", 1500.0
+    cny = convert_to_cny(amount, currency)
+
+    allergens = detect_allergens(combined, req.dietary_profile)
+    dish_zh = translate_dish_name(combined)
+
+    if lang == "zh":
+        title = dish_zh or "菜品翻译与汇算"
+        price_line = f"{currency} {amount:g} ≈ ¥{cny:.2f}"
+        if allergens:
+            tags = ",".join(a["zh"] for a in allergens[:2])
+            warn_line = f"忌口预警: {tags}"
+            tts = f"{title}，{amount:g}{currency}约合人民币{cny:.1f}元，注意含{tags}。"
+        else:
+            warn_line = "未检出常见过敏原"
+            tts = f"{title}，{amount:g}{currency}约合人民币{cny:.1f}元，未见常见过敏原。"
+        lines = [title, price_line, warn_line]
+    else:
+        title = "Menu & FX Glance"
+        price_line = f"{currency} {amount:g} = CNY {cny:.2f}"
+        if allergens:
+            tags = ", ".join(a["en"] for a in allergens[:2])
+            warn_line = f"Alert: {tags}"
+            tts = f"{amount:g} {currency} is {cny:.1f} CNY. Warning: contains {tags}."
+        else:
+            warn_line = "No common allergens found"
+            tts = f"{amount:g} {currency} is {cny:.1f} CNY. No common allergens detected."
+        lines = [title, price_line, warn_line]
+
+    details = {
+        "currency": currency,
+        "amount": amount,
+        "cny_amount": cny,
+        "dish_zh": dish_zh,
+        "allergens": allergens,
+    }
+    return format_hud_frame(lines, tts, lang=lang), details
+
+
+def _handle_receipt_split_audit(req: AIUISkillRequest, lang: str) -> Tuple[HUDFrame, Dict[str, Any]]:
+    combined = f"{req.ocr_text or ''}\n{req.utterance}".strip()
+    audit = audit_receipt(combined, split_count=req.split_count)
+    cur = audit["currency"]
+    total = audit["total"]
+    total_cny = audit["total_cny"]
+    split_n = audit["split_count"]
+    pp_orig = audit["per_person_orig"]
+    pp_cny = audit["per_person_cny"]
+
+    if lang == "zh":
+        lines = [
+            f"账单合计: {cur} {total:.2f}",
+            f"折合人民币: ¥{total_cny:.2f}",
+            f"{split_n}人AA: {cur}{pp_orig:.2f}/人(¥{pp_cny:.1f})",
+            f"含税{audit['tax']:.1f} 小费{audit['tip']:.1f}",
+        ]
+        tts = f"账单总计{total:.2f}{cur}，约合{total_cny:.1f}元，{split_n}人AA每人{pp_cny:.1f}元。"
+    else:
+        lines = [
+            f"Total: {cur} {total:.2f} (CNY {total_cny:.1f})",
+            f"Tax {audit['tax']:.2f} | Tip {audit['tip']:.2f}",
+            f"Split {split_n}: {cur} {pp_orig:.2f}/ea",
+            f"Per person: CNY {pp_cny:.2f}",
+        ]
+        tts = f"Total is {total:.2f} {cur}, {total_cny:.1f} CNY. Split {split_n} ways is {pp_cny:.1f} CNY each."
+
+    return format_hud_frame(lines, tts, lang=lang), audit
+
+
+def _handle_sign_nav_brief(req: AIUISkillRequest, lang: str) -> Tuple[HUDFrame, Dict[str, Any]]:
+    combined = f"{req.utterance} {req.ocr_text or ''}".strip()
+    matched = None
+    for pattern, info in _SIGN_PATTERNS:
+        if re.search(pattern, combined, re.IGNORECASE):
+            matched = info
+            break
+
+    if matched is None:
+        matched = {
+            "zh_title": "路牌/标识速译",
+            "en_title": "Sign & Route Brief",
+            "zh_steps": "前方50米按绿色指示牌直行即可",
+            "en_steps": "Continue straight 50m following the main green sign.",
+        }
+
+    if lang == "zh":
+        lines = [matched["zh_title"], matched["zh_steps"]]
+        tts = f"{matched['zh_title']}：{matched['zh_steps']}"
+    else:
+        lines = [matched["en_title"], matched["en_steps"]]
+        tts = f"{matched['en_title']}. {matched['en_steps']}"
+
+    return format_hud_frame(lines, tts, lang=lang), {"navigation": matched}
+
+
+def _handle_tech_error_copilot(req: AIUISkillRequest, lang: str) -> Tuple[HUDFrame, Dict[str, Any]]:
+    combined = f"{req.utterance} {req.ocr_text or ''}".upper()
+    hit_code = None
+    for code in _TECH_ERROR_DB:
+        if code in combined:
+            hit_code = code
+            break
+
+    if hit_code:
+        info = _TECH_ERROR_DB[hit_code]
+    else:
+        info = {
+            "zh_name": "设备故障快速排查",
+            "en_name": "Hardware Diagnostic",
+            "zh_fix": "先检查供电与网络连接，再重启模块",
+            "en_fix": "Check power and uplink first, then restart module.",
+        }
+
+    if lang == "zh":
+        lines = [info["zh_name"], info["zh_fix"]]
+        tts = f"{info['zh_name']}，建议：{info['zh_fix']}"
+    else:
+        lines = [info["en_name"], info["en_fix"]]
+        tts = f"{info['en_name']}. {info['en_fix']}"
+
+    return format_hud_frame(lines, tts, lang=lang), {"error_code": hit_code or "GENERAL", "diagnostic": info}
+
+
+def _handle_agora_voice_session(req: AIUISkillRequest, lang: str) -> Tuple[HUDFrame, Dict[str, Any]]:
+    lower = req.utterance.lower()
+    if any(k in lower for k in ("barge", "interrupt", "打断", "停一下", "别说了", "stop talking", "插话")):
+        action = AgoraTurnAction.BARGE_IN
+    elif any(k in lower for k in ("query", "turns", "状态", "记录")):
+        action = AgoraTurnAction.QUERY_TURNS
+    elif any(k in lower for k in ("end", "stop", "挂断", "结束")):
+        action = AgoraTurnAction.STOP
+    else:
+        action = AgoraTurnAction.START
+
+    agora_res = agora_manager.handle_action(
+        AgoraSessionRequest(
+            agent_id=f"gm-{req.session_id}",
+            action=action,
+            user_utterance=req.utterance,
+        )
+    )
+
+    if lang == "zh":
+        lines = [
+            f"Agora语音: {agora_res['status']}",
+            f"动作: {action.value} | 模式: {agora_res.get('mode', 'mock')}",
+        ]
+        tts = "已打断播报，请继续说。" if action == AgoraTurnAction.BARGE_IN else f"声网语音会话状态：{agora_res['status']}。"
+    else:
+        lines = [
+            f"Agora Voice: {agora_res['status']}",
+            f"Action: {action.value} | {agora_res.get('mode', 'mock')}",
+        ]
+        tts = "Playback interrupted. Listening now." if action == AgoraTurnAction.BARGE_IN else f"Agora voice state is {agora_res['status']}."
+
+    return format_hud_frame(lines, tts, lang=lang), agora_res
+
+
+async def execute_skill(req: AIUISkillRequest, settings: Optional[Settings] = None) -> AIUISkillResponse:
+    """Route and execute a GlanceMate AIUI skill request."""
+    t0 = time.perf_counter()
+    cfg = settings or get_settings()
+
+    if req.force_intent is not None:
+        intent, confidence = req.force_intent, 1.0
+    else:
+        intent, confidence = classify_intent(req.utterance, req.ocr_text)
+
+    if req.lang == LanguageMode.AUTO:
+        lang = detect_language(req.utterance, req.ocr_text)
+    else:
+        lang = req.lang.value
+
+    if intent == IntentType.MENU_TRANSLATE_PRICE:
+        hud, details = _handle_menu_translate_price(req, lang)
+    elif intent == IntentType.RECEIPT_SPLIT_AUDIT:
+        hud, details = _handle_receipt_split_audit(req, lang)
+    elif intent == IntentType.SIGN_NAV_BRIEF:
+        hud, details = _handle_sign_nav_brief(req, lang)
+    elif intent == IntentType.TECH_ERROR_COPILOT:
+        hud, details = _handle_tech_error_copilot(req, lang)
+    else:
+        hud, details = _handle_agora_voice_session(req, lang)
+
+    mode = "offline_deterministic"
+    if cfg.has_vlm:
+        vlm_note = await _optional_vlm_enrich(req.utterance, req.ocr_text, cfg)
+        if vlm_note:
+            details["vlm_enrichment"] = vlm_note
+            mode = "vlm_hybrid"
+
+    latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    return AIUISkillResponse(
+        code=1,
+        message="success",
+        intent=intent,
+        confidence=confidence,
+        language=lang,
+        hud=hud,
+        details=details,
+        latency_ms=latency_ms,
+        mode=mode,
+    )

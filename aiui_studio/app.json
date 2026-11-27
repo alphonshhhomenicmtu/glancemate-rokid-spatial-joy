@@ -1,0 +1,8 @@
+{
+  "appId": "glancemate-rokid-aiui",
+  "name": "GlanceMate 镜译通",
+  "version": "1.0.0",
+  "pages": [
+    "pages/index/index"
+  ]
+}

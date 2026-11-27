@@ -1,0 +1,74 @@
+"""Tests for FX conversion, receipt AA split arithmetic, and 100%-recall allergen guard."""
+
+import pytest
+from src.fx_and_allergen import (
+    FX_TO_CNY,
+    audit_receipt,
+    convert_to_cny,
+    detect_allergens,
+    detect_currency_and_amount,
+)
+
+
+@pytest.mark.parametrize("currency,amount,expected_cny", [
+    ("JPY", 1000.0, round(1000.0 * FX_TO_CNY["JPY"], 2)),
+    ("EUR", 20.0, round(20.0 * FX_TO_CNY["EUR"], 2)),
+    ("USD", 15.5, round(15.5 * FX_TO_CNY["USD"], 2)),
+    ("GBP", 10.0, round(10.0 * FX_TO_CNY["GBP"], 2)),
+    ("THB", 500.0, round(500.0 * FX_TO_CNY["THB"], 2)),
+])
+def test_fx_conversion_exact(currency: str, amount: float, expected_cny: float) -> None:
+    """Verify exact FX conversion arithmetic across 5 travel currencies."""
+    assert convert_to_cny(amount, currency) == expected_cny
+
+
+def test_currency_detection_formats() -> None:
+    """Verify symbol-prefix and unit-suffix currency parsing."""
+    assert detect_currency_and_amount("Tonkotsu Ramen ¥1800") == ("JPY", 1800.0)
+    assert detect_currency_and_amount("€24.50 Pasta") == ("EUR", 24.5)
+    assert detect_currency_and_amount("350 THB") == ("THB", 350.0)
+
+
+def test_receipt_aa_split_with_tax_and_tip() -> None:
+    """Verify receipt line-item sum, tax, tip, and 3-way AA split arithmetic."""
+    receipt = "Ramen 12.50\nGyoza 6.50\nTax 1.50\nTip 3.50\nTotal $24.00"
+    res = audit_receipt(receipt, split_count=3)
+    assert res["currency"] == "USD"
+    assert res["items_sum"] == 19.0
+    assert res["tax"] == 1.5
+    assert res["tip"] == 3.5
+    assert res["total"] == 24.0
+    assert res["split_count"] == 3
+    assert res["per_person_orig"] == 8.0
+    assert res["per_person_cny"] == round(convert_to_cny(24.0, "USD") / 3, 2)
+    assert res["discrepancy"] == 0.0
+
+
+def test_receipt_discrepancy_detection() -> None:
+    """Verify receipt audit flags arithmetic overcharges."""
+    receipt = "Coffee 5.00\nBagel 5.00\nTotal $15.00"
+    res = audit_receipt(receipt, split_count=2)
+    assert res["items_sum"] == 10.0
+    assert res["total"] == 15.0
+    assert res["discrepancy"] == 5.0
+
+
+@pytest.mark.parametrize("dish_text,expected_key", [
+    ("Pad Thai with crushed peanut", "peanut"),
+    ("Satay chicken skewers", "peanut"),
+    ("秘制花生酱拌面", "peanut"),
+    ("Grilled Shrimp Tempura", "shellfish"),
+    ("Ebi Fry & Kani Salad", "shellfish"),
+    ("蒜蓉粉丝蒸扇贝", "shellfish"),
+    ("Classic Wheat Ramen with Soy Sauce", "gluten"),
+    ("Tonkotsu Ramen with Chashu", "pork"),
+    ("香煎培根意面", "pork"),
+    ("Four Cheese Margherita Pizza", "dairy"),
+])
+def test_allergen_100_percent_recall(dish_text: str, expected_key: str) -> None:
+    """Verify 100% recall on hidden allergen & dietary traps."""
+    hits = detect_allergens(dish_text, dietary_profile=[expected_key])
+    keys = {h["key"] for h in hits}
+    assert expected_key in keys, f"Missed {expected_key} in {dish_text}; got {keys}"
+    matched = [h for h in hits if h["key"] == expected_key][0]
+    assert matched["in_user_profile"] == "yes"

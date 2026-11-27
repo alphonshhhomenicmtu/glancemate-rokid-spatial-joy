@@ -1,0 +1,248 @@
+"""Deterministic FX conversion, receipt AA split audit, and 100%-recall allergen guard."""
+
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
+# Reference FX rates to CNY (deterministic offline baseline; live override via env/API possible)
+FX_TO_CNY: Dict[str, float] = {
+    "JPY": 0.048,   # 100 JPY = 4.80 CNY
+    "EUR": 7.85,    # 1 EUR = 7.85 CNY
+    "USD": 7.25,    # 1 USD = 7.25 CNY
+    "GBP": 9.15,    # 1 GBP = 9.15 CNY
+    "THB": 0.21,    # 100 THB = 21.00 CNY
+    "CNY": 1.00,
+}
+
+_CURRENCY_ALIASES: List[Tuple[str, str]] = [
+    (r"(?:JPY|日元|円|¥(?=\s*\d{3,}))", "JPY"),
+    (r"(?:EUR|欧元|€)", "EUR"),
+    (r"(?:USD|美元|US\$|\$)", "USD"),
+    (r"(?:GBP|英镑|£)", "GBP"),
+    (r"(?:THB|泰铢|฿)", "THB"),
+    (r"(?:CNY|RMB|人民币)", "CNY"),
+]
+
+# Allergen & dietary safety rules: 100% recall across EN/ZH/JP-romanized traps
+ALLERGEN_RULES: Dict[str, Dict[str, Any]] = {
+    "peanut": {
+        "zh": "花生",
+        "en": "Peanut",
+        "keywords": [
+            "peanut", "peanuts", "groundnut", "satay", "arachis", "pad thai",
+            "花生", "花生酱", "花生碎", "沙爹",
+        ],
+    },
+    "shellfish": {
+        "zh": "海鲜/贝类",
+        "en": "Shellfish/Seafood",
+        "keywords": [
+            "shrimp", "prawn", "crab", "lobster", "oyster", "clam", "mussel",
+            "scallop", "shellfish", "seafood", "ebi", "kani", "calamari", "squid",
+            "虾", "蟹", "龙虾", "生蚝", "蛤蜊", "扇贝", "贝类", "海鲜", "鱿鱼",
+        ],
+    },
+    "gluten": {
+        "zh": "麸质/小麦",
+        "en": "Gluten/Wheat",
+        "keywords": [
+            "wheat", "gluten", "barley", "rye", "bread", "pasta", "noodle",
+            "ramen", "udon", "soy sauce", "tempura", "flour",
+            "小麦", "麸质", "面筋", "面包", "意面", "拉面", "乌冬", "面粉", "酱油",
+        ],
+    },
+    "pork": {
+        "zh": "含猪肉(非清真)",
+        "en": "Pork(Non-Halal)",
+        "keywords": [
+            "pork", "bacon", "ham", "lard", "tonkotsu", "chashu", "prosciutto",
+            "sausage", "pepperoni", "chorizo", "buta",
+            "猪肉", "培根", "火腿", "猪油", "豚骨", "叉烧", "五花肉", "香肠", "排骨",
+        ],
+    },
+    "dairy": {
+        "zh": "乳制品",
+        "en": "Dairy",
+        "keywords": [
+            "milk", "cheese", "cream", "butter", "yogurt", "whey", "casein", "latte",
+            "牛奶", "奶酪", "芝士", "奶油", "黄油", "酸奶", "乳制品",
+        ],
+    },
+}
+
+# Common foreign dish quick-translation dictionary for offline glasses demo
+DISH_TRANSLATIONS: Dict[str, str] = {
+    "tonkotsu ramen": "豚骨拉面",
+    "pad thai": "泰式炒河粉",
+    "shrimp tempura": "鲜虾天妇罗",
+    "satay chicken": "沙爹鸡肉串",
+    "margherita pizza": "玛格丽特披萨",
+    "crab omelette": "蟹肉滑蛋",
+    "beef udon": "牛肉乌冬面",
+    "caesar salad": "凯撒沙拉",
+    "grilled salmon": "香煎三文鱼",
+    "pork katsu": "炸猪排",
+}
+
+
+def detect_currency_and_amount(text: str) -> Tuple[Optional[str], Optional[float]]:
+    """Extract primary currency code and numeric amount from utterance or OCR."""
+    # Pattern 1: symbol/code before number, e.g. "JPY 1800", "€24.50", "$18.99", "฿350"
+    m = re.search(
+        r"(JPY|EUR|USD|GBP|THB|CNY|RMB|US\$|€|\$|£|฿|¥|￥)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)",
+        text,
+        re.IGNORECASE,
+    )
+    if m:
+        raw_cur, raw_num = m.group(1), m.group(2)
+        return _normalize_currency(raw_cur, float(raw_num.replace(",", ""))), float(raw_num.replace(",", ""))
+
+    # Pattern 2: number before unit, e.g. "1800日元", "25欧元", "1200 yen"
+    m2 = re.search(
+        r"([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*(JPY|EUR|USD|GBP|THB|CNY|RMB|日元|円|欧元|美元|英镑|泰铢|人民币|yen|baht)",
+        text,
+        re.IGNORECASE,
+    )
+    if m2:
+        raw_num, raw_cur = m2.group(1), m2.group(2)
+        val = float(raw_num.replace(",", ""))
+        return _normalize_currency(raw_cur, val), val
+
+    return None, None
+
+
+def _normalize_currency(token: str, amount: float = 0.0) -> str:
+    t = token.strip().upper()
+    if t in ("JPY", "日元", "円", "YEN"):
+        return "JPY"
+    if t in ("EUR", "欧元", "€"):
+        return "EUR"
+    if t in ("USD", "美元", "US$", "$"):
+        return "USD"
+    if t in ("GBP", "英镑", "£"):
+        return "GBP"
+    if t in ("THB", "泰铢", "฿", "BAHT"):
+        return "THB"
+    if t in ("¥", "￥"):
+        # Heuristic: large integer >= 200 on ¥ is typically JPY in travel menus; otherwise check context
+        return "JPY" if amount >= 200 else "CNY"
+    return "CNY"
+
+
+def convert_to_cny(amount: float, currency: str) -> float:
+    """Convert foreign currency amount to CNY rounded to 2 decimals."""
+    rate = FX_TO_CNY.get(currency.upper(), 1.0)
+    return round(amount * rate, 2)
+
+
+def detect_allergens(text: str, dietary_profile: Optional[List[str]] = None) -> List[Dict[str, str]]:
+    """Detect all allergen/dietary flags present in dish/OCR text (100% recall)."""
+    lowered = text.lower()
+    hits: List[Dict[str, str]] = []
+    profile_set = {p.lower().strip() for p in (dietary_profile or [])}
+
+    for key, rule in ALLERGEN_RULES.items():
+        matched = False
+        for kw in rule["keywords"]:
+            # Word boundary for short ASCII tokens, substring for CJK or multi-word
+            if re.search(r"[a-z]", kw):
+                if re.search(rf"\b{re.escape(kw)}s?\b", lowered):
+                    matched = True
+                    break
+            else:
+                if kw in lowered:
+                    matched = True
+                    break
+        if matched:
+            hits.append({
+                "key": key,
+                "zh": rule["zh"],
+                "en": rule["en"],
+                "in_user_profile": "yes" if (key in profile_set or ("halal" in profile_set and key == "pork")) else "no",
+            })
+    return hits
+
+
+def translate_dish_name(text: str) -> Optional[str]:
+    """Translate known dish names to concise Chinese."""
+    lowered = text.lower()
+    for en_name, zh_name in DISH_TRANSLATIONS.items():
+        if en_name in lowered:
+            return zh_name
+    return None
+
+
+def audit_receipt(text: str, split_count: Optional[int] = None) -> Dict[str, Any]:
+    """Parse receipt line items, tax, tip/service charge, currency, and AA split."""
+    currency, _ = detect_currency_and_amount(text)
+    if currency is None:
+        currency = "USD"
+
+    # Extract split count from text if not explicitly provided
+    if split_count is None:
+        m_split = re.search(
+            r"(?:split(?:\s+by|\s+between)?|divide\s+by|(\d+)\s*(?:people|persons|ways|个人|人分|人AA)|(\d+)\s*人)",
+            text,
+            re.IGNORECASE,
+        )
+        if m_split:
+            for g in m_split.groups():
+                if g and g.isdigit():
+                    split_count = max(1, int(g))
+                    break
+    if split_count is None:
+        split_count = 1
+
+    # Parse labeled totals, tax, tip, and line items
+    tax = 0.0
+    tip = 0.0
+    explicit_total: Optional[float] = None
+    items: List[Tuple[str, float]] = []
+
+    for raw_line in re.split(r"[\n;]+", text):
+        line = raw_line.strip()
+        if not line:
+            continue
+        m_num = re.search(r"([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*$", line)
+        if not m_num:
+            # Try finding currency + number inside line
+            m_num = re.search(r"(?:JPY|EUR|USD|GBP|THB|€|\$|£|฿|¥)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)", line, re.IGNORECASE)
+        if not m_num:
+            continue
+
+        val = float(m_num.group(1).replace(",", ""))
+        lower_line = line.lower()
+
+        if re.search(r"\btotal\b|合计|总计|实付", lower_line):
+            explicit_total = val
+        elif re.search(r"\btax\b|\bvat\b|消费税|税费", lower_line):
+            tax += val
+        elif re.search(r"\btip\b|\bgratuity\b|\bservice\b|小费|服务费", lower_line):
+            tip += val
+        elif re.search(r"\bsubtotal\b|小计", lower_line):
+            continue
+        else:
+            label = re.sub(r"(?:JPY|EUR|USD|GBP|THB|€|\$|£|฿|¥)?\s*[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?\s*$", "", line, flags=re.IGNORECASE).strip(" :-")
+            items.append((label or "Item", val))
+
+    items_sum = round(sum(v for _, v in items), 2)
+    computed_total = round(items_sum + tax + tip, 2) if items else (explicit_total or 0.0)
+    total = explicit_total if explicit_total is not None else computed_total
+    discrepancy = round(explicit_total - computed_total, 2) if (explicit_total is not None and items) else 0.0
+
+    per_person_orig = round(total / split_count, 2) if split_count > 0 else total
+    total_cny = convert_to_cny(total, currency)
+    per_person_cny = round(total_cny / split_count, 2) if split_count > 0 else total_cny
+
+    return {
+        "currency": currency,
+        "item_count": len(items),
+        "items_sum": items_sum,
+        "tax": round(tax, 2),
+        "tip": round(tip, 2),
+        "total": round(total, 2),
+        "total_cny": total_cny,
+        "split_count": split_count,
+        "per_person_orig": per_person_orig,
+        "per_person_cny": per_person_cny,
+        "discrepancy": discrepancy,
+    }

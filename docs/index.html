@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>镜译通 GlanceMate · Rokid Spatial Joy 2026</title>
+  <style>
+    :root { color-scheme: dark; --bg: #04140c; --card: #072016; --line: #134d32; --text: #e7fff2; --muted: #8fbfa8; --green: #00ff88; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 980px; margin: 0 auto; padding: 28px 18px 48px; }
+    h1 { font-size: 28px; margin: 0 0 6px; }
+    h1 span { color: var(--green); }
+    p { line-height: 1.5; }
+    .muted { color: var(--muted); }
+    .badge { display: inline-block; margin-top: 10px; padding: 4px 10px; border: 1px solid var(--green); border-radius: 999px; color: var(--green); font-weight: 700; font-size: 13px; }
+    video, img.hud { width: 100%; border: 1px solid var(--line); border-radius: 12px; background: #000; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    figure { margin: 0; }
+    figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
+    .icon-row { display: flex; gap: 16px; align-items: center; }
+    img.icon { width: 96px; height: 96px; border-radius: 18px; border: 1px solid var(--line); }
+    a { color: var(--green); }
+    @media (max-width: 720px) { .grid, .icon-row { grid-template-columns: 1fr; display: grid; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>镜译通 <span>GlanceMate</span></h1>
+    <p class="muted">Rokid Spatial Joy 2026 AIUI. Voice menu, receipt, sign, and fault-code skill. This page is a static preview. It does not call Rokid, Agora, or a VLM, and it does not read an API key.</p>
+    <div class="badge">pytest 37/37 PASS · 0.73s · 2026-11-27</div>
+
+    <h2>Narrated demo</h2>
+    <video controls playsinline preload="metadata" poster="hud-menu-translate.png">
+      <source src="demo-narrated-1080p.mp4" type="video/mp4" />
+    </video>
+    <p class="muted">docs/demo-narrated-1080p.mp4 · H.264 + AAC · 1920×1080 · 30 fps · 50.500 s · 2.0 MB · −14.0 LUFS.</p>
+
+    <h2>Waveguide HUD</h2>
+    <div class="grid">
+      <figure>
+        <img class="hud" src="hud-menu-translate.png" alt="Green waveguide HUD. MENU_TRANSLATE_PRICE. Tonkotsu ramen, JPY 1800 about 86.40 CNY, gluten and pork warning." />
+        <figcaption>docs/hud-menu-translate.png · 1076×462 · menu translate</figcaption>
+      </figure>
+      <figure>
+        <img class="hud" src="hud-receipt-split.png" alt="Green waveguide HUD. RECEIPT_SPLIT_AUDIT. USD 24.00, 174 CNY, three-person split, tax 1.5 and tip 3.5." />
+        <figcaption>docs/hud-receipt-split.png · 1076×462 · receipt split</figcaption>
+      </figure>
+    </div>
+
+    <h2>Store icon</h2>
+    <div class="icon-row">
+      <img class="icon" src="store-icon-512.png" alt="GlanceMate store icon, 512 by 512, dark green with a bright green lens mark." />
+      <p class="muted">docs/store-icon-512.png · 512×512 RGB PNG. Upload this as the AIUI custom icon. Listing text is in <a href="../ROKID_STORE_SUBMISSION_KIT.md">ROKID_STORE_SUBMISSION_KIT.md</a>.</p>
+    </div>
+  </main>
+</body>
+</html>
