@@ -33,6 +33,23 @@ python3 -m uvicorn src.main:app --host 127.0.0.1 --port 8000
 # Open http://127.0.0.1:8000/ in your browser
 ```
 
+## Cloud Run skill endpoint
+
+`scripts/deploy_cloudrun_skill.sh` is a dry run. It does not call Google. `--deploy` publishes the Dockerfile to project `gold-hybrid-515711-d3`, region `us-central1`, service `glancemate-skill`, port `8080`, min instances `0`, and `GLANCEMATE_OFFLINE_MOCK=true`. It then prints the live `https://<host>/api/aiui/skill` URL. The script never reads or prints an API key.
+
+```bash
+scripts/deploy_cloudrun_skill.sh
+scripts/deploy_cloudrun_skill.sh --deploy
+```
+
+## ModelScope static studio
+
+`scripts/export_static_studio.sh` rewrites a local `dist-static/` from the docs showcase: `index.html`, the narrated mp4, both HUD PNGs, the 512 icon, and a static `ms_deploy.json` (`sdk_type: static`, no port, no keys). Upload the files inside `dist-static/`, not the folder itself. `dist-static/` is a build output and is not committed. The source page in `docs/` is unchanged.
+
+```bash
+bash scripts/export_static_studio.sh
+```
+
 Latest local run of that pytest command: **37 passed in 0.73s** (2026-11-27). No API key is read. `GLANCEMATE_OFFLINE_MOCK` defaults to true, and `ROKID_SK`, `AGORA_APP_ID`, `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET`, and `VLM_API_KEY` default to empty strings in `src/config.py`.
 
 ## Showcase
