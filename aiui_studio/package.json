@@ -1,0 +1,6 @@
+{
+  "name": "glancemate-rokid-aiui",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GlanceMate AIUI agent. Menu translate, receipt split, allergen alert."
+}

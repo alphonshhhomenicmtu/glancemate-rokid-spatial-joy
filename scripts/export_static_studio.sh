@@ -14,6 +14,7 @@ cp "$ROOT/docs/index.html" "$OUT/index.html"
 cp "$ROOT/docs/demo-narrated-1080p.mp4" "$OUT/demo-narrated-1080p.mp4"
 cp "$ROOT/docs/hud-menu-translate.png" "$OUT/hud-menu-translate.png"
 cp "$ROOT/docs/hud-receipt-split.png" "$OUT/hud-receipt-split.png"
+cp "$ROOT/docs/hud-allergen-alert.png" "$OUT/hud-allergen-alert.png"
 cp "$ROOT/docs/store-icon-512.png" "$OUT/store-icon-512.png"
 
 # The docs page links one level up to the store kit. That path is not in this bundle.
@@ -24,9 +25,10 @@ path = Path(sys.argv[1])
 text = path.read_text(encoding="utf-8")
 old = 'href="../ROKID_STORE_SUBMISSION_KIT.md"'
 new = 'href="https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy/blob/main/ROKID_STORE_SUBMISSION_KIT.md"'
-if old not in text:
+if old in text:
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+elif new not in text:
     raise SystemExit("store-kit link missing in exported index.html")
-path.write_text(text.replace(old, new, 1), encoding="utf-8")
 PY
 
 # Same static shape as domestic/modelscope-ai-game-s3/dist-static/ms_deploy.json.
@@ -50,6 +52,7 @@ need = [
     "demo-narrated-1080p.mp4",
     "hud-menu-translate.png",
     "hud-receipt-split.png",
+    "hud-allergen-alert.png",
     "store-icon-512.png",
     "ms_deploy.json",
 ]
