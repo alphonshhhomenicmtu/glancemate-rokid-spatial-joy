@@ -1,6 +1,6 @@
 # GlanceMate / 镜译通 — Rokid AIUI Store publication kit
 
-Turnkey paste pack for the Spatial Joy 2026 AIUI weekly board. Public repo: https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy. Pages showcase (narrated demo, both HUD stills, store icon): https://alphonshhhomenicmtu.github.io/glancemate-rokid-spatial-joy/. This file is the listing. `STORE_SUBMISSION_COPY.md` is the longer bilingual brief. `DEPLOY_TO_AIUI_STUDIO.md` is the host-and-import sequence.
+Turnkey paste pack for the Spatial Joy 2026 AIUI weekly board. Official store submission is the AIUI Studio review package: an AIX build plus 3 to 5 preview files uploaded in Build & Review (at least one image and one video). GitHub (https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy) is a supported way to import the project into Studio. It is not the store submission URL. GitHub Pages (https://alphonshhhomenicmtu.github.io/glancemate-rokid-spatial-joy/) is a preview mirror only. `STORE_SUBMISSION_COPY.md` is the longer bilingual brief. `DEPLOY_TO_AIUI_STUDIO.md` is the host-and-import sequence.
 
 Studio form rules below are from the AIUI publish guide (`jsar-project/AIUI`, `documentation/0-guide/bundle/publish.en-US.md`): agent name ≤ 20 characters, feature description ≤ 500 characters, opening message preferably ≤ 300, custom icon required, 3 to 5 preview files with at least one image and one video. Do not put “Official”, “TOP 1”, “100% accurate”, or “permanently available” in the public fields. The weekly TOP1 cash cap is a contest fact, not store copy.
 
@@ -109,6 +109,8 @@ Static showcase, same four files: `docs/index.html`.
 
 ## 6. Weekly-board submission
 
+The store form does not take a GitHub or GitHub Pages URL. Package the agent as AIX, then submit that build in AIUI Studio with 3 to 5 preview files (this pack uses four: one icon, two HUD stills, one video). GitHub import only loads the project into Studio. The Pages site is a preview mirror.
+
 Contest clock, from the 2026-11-02 NetEase report of the organizer announcement (page still HTTP 200 on 2026-11-27, `https://www.163.com/dy/article/LANIRPQ205269O3G.html`):
 
 - Submit window through **2027-01-28**. Finals mid-March 2027.
@@ -120,7 +122,7 @@ Contest clock, from the 2026-11-02 NetEase report of the organizer announcement 
 Steps:
 
 1. Open `https://aiui-global.rokid.com/` (HTTP 200). Domestic shell `https://open.rokid.com/` and `https://aiui.rokid.com/` also returned HTTP 200.
-2. Import `aiui_studio/app.json`, `app.js`, `pages/index/index.ink`. Set `SKILL_ENDPOINT` to the live `https://<your-domain>/api/aiui/skill`.
+2. Import the project from GitHub (`alphonshhhomenicmtu/glancemate-rokid-spatial-joy`) or from the local `aiui_studio/` files (`app.json`, `app.js`, `pages/index/index.ink`). Set `SKILL_ENDPOINT` to the live `https://<your-domain>/api/aiui/skill`. The import URL is not what you submit to the store.
 3. Simulate the five lines in section 5. Confirm four green lines and a short TTS.
 4. Build & Review: paste section 1, upload `docs/store-icon-512.png`, declare section 4.
 5. Preview set (need 3 to 5 files, ≥1 image and ≥1 video). Upload these four, in this order: `docs/store-icon-512.png`, `docs/hud-menu-translate.png`, `docs/hud-receipt-split.png`, `docs/demo-narrated-1080p.mp4`. Add a square recut only if review asks for 1:1. Skip the PDF unless the form has a separate deck slot.
