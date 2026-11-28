@@ -29,7 +29,8 @@ ALLERGEN_RULES: Dict[str, Dict[str, Any]] = {
         "en": "Peanut",
         "keywords": [
             "peanut", "peanuts", "groundnut", "satay", "arachis", "pad thai",
-            "花生", "花生酱", "花生碎", "沙爹",
+            "kung pao", "kungpao",
+            "花生", "花生酱", "花生碎", "沙爹", "宫保",
         ],
     },
     "shellfish": {
@@ -46,15 +47,15 @@ ALLERGEN_RULES: Dict[str, Dict[str, Any]] = {
         "en": "Gluten/Wheat",
         "keywords": [
             "wheat", "gluten", "barley", "rye", "bread", "pasta", "noodle",
-            "ramen", "udon", "soy sauce", "tempura", "flour",
-            "小麦", "麸质", "面筋", "面包", "意面", "拉面", "乌冬", "面粉", "酱油",
+            "ramen", "udon", "soy sauce", "soysauce", "tempura", "flour",
+            "小麦", "麸质", "面筋", "面包", "意面", "拉面", "乌冬", "面粉", "酱油", "生抽",
         ],
     },
     "pork": {
         "zh": "含猪肉(非清真)",
         "en": "Pork(Non-Halal)",
         "keywords": [
-            "pork", "bacon", "ham", "lard", "tonkotsu", "chashu", "prosciutto",
+            "pork", "bacon", "ham", "lard", "tonkotsu", "tonkatsu", "chashu", "prosciutto",
             "sausage", "pepperoni", "chorizo", "buta",
             "猪肉", "培根", "火腿", "猪油", "豚骨", "叉烧", "五花肉", "香肠", "排骨",
         ],
@@ -63,8 +64,8 @@ ALLERGEN_RULES: Dict[str, Dict[str, Any]] = {
         "zh": "乳制品",
         "en": "Dairy",
         "keywords": [
-            "milk", "cheese", "cream", "butter", "yogurt", "whey", "casein", "latte",
-            "牛奶", "奶酪", "芝士", "奶油", "黄油", "酸奶", "乳制品",
+            "milk", "cheese", "cream", "butter", "yogurt", "whey", "casein", "latte", "dairy",
+            "牛奶", "奶酪", "芝士", "奶油", "黄油", "酸奶", "乳制品", "乳酪",
         ],
     },
 }
@@ -94,7 +95,10 @@ def detect_currency_and_amount(text: str) -> Tuple[Optional[str], Optional[float
     )
     if m:
         raw_cur, raw_num = m.group(1), m.group(2)
-        return _normalize_currency(raw_cur, float(raw_num.replace(",", ""))), float(raw_num.replace(",", ""))
+        amount = float(raw_num.replace(",", ""))
+        if raw_cur in ("¥", "￥"):
+            return _currency_for_yuan_symbol(text, m.start(1), amount), amount
+        return _normalize_currency(raw_cur, amount), amount
 
     # Pattern 2: number before unit, e.g. "1800日元", "25欧元", "1200 yen"
     m2 = re.search(
@@ -123,9 +127,27 @@ def _normalize_currency(token: str, amount: float = 0.0) -> str:
     if t in ("THB", "泰铢", "฿", "BAHT"):
         return "THB"
     if t in ("¥", "￥"):
-        # Heuristic: large integer >= 200 on ¥ is typically JPY in travel menus; otherwise check context
+        # No surrounding text here. Romaji menus use ¥ for large JPY amounts.
         return "JPY" if amount >= 200 else "CNY"
     return "CNY"
+
+
+def _currency_for_yuan_symbol(text: str, symbol_index: int, amount: float) -> str:
+    """Disambiguate a bare ¥ / ￥ using the characters immediately before it.
+
+    A Chinese bill or menu token (合计 ¥280, 宫保鸡丁 ¥48) is CNY.
+    Romaji such as 'Tonkotsu Ramen ¥1800' stays JPY when the amount is >= 200.
+    An explicit 日元 / 円 prefix stays JPY.
+    """
+    i = symbol_index - 1
+    while i >= 0 and text[i] in " \t":
+        i -= 1
+    if i >= 0 and "\u4e00" <= text[i] <= "\u9fff":
+        tail = text[max(0, i - 3): i + 1]
+        if "日元" in tail or text[i] == "円":
+            return "JPY"
+        return "CNY"
+    return "JPY" if amount >= 200 else "CNY"
 
 
 def convert_to_cny(amount: float, currency: str) -> float:
@@ -137,6 +159,8 @@ def convert_to_cny(amount: float, currency: str) -> float:
 def detect_allergens(text: str, dietary_profile: Optional[List[str]] = None) -> List[Dict[str, str]]:
     """Detect all allergen/dietary flags present in dish/OCR text (100% recall)."""
     lowered = text.lower()
+    # Hyphenated menu spellings (soy-sauce, kung-pao) match the spaced keyword.
+    dehyphen = re.sub(r"[-_]+", " ", lowered)
     hits: List[Dict[str, str]] = []
     profile_set = {p.lower().strip() for p in (dietary_profile or [])}
 
@@ -145,7 +169,8 @@ def detect_allergens(text: str, dietary_profile: Optional[List[str]] = None) -> 
         for kw in rule["keywords"]:
             # Word boundary for short ASCII tokens, substring for CJK or multi-word
             if re.search(r"[a-z]", kw):
-                if re.search(rf"\b{re.escape(kw)}s?\b", lowered):
+                pattern = rf"\b{re.escape(kw)}s?\b"
+                if re.search(pattern, lowered) or (dehyphen != lowered and re.search(pattern, dehyphen)):
                     matched = True
                     break
             else:

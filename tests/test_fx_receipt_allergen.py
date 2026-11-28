@@ -29,6 +29,18 @@ def test_currency_detection_formats() -> None:
     assert detect_currency_and_amount("350 THB") == ("THB", 350.0)
 
 
+def test_chinese_yuan_bill_stays_cny() -> None:
+    """Bare ¥ on a Chinese bill is CNY, including amounts at or above 200."""
+    assert detect_currency_and_amount("合计 ¥280") == ("CNY", 280.0)
+    assert detect_currency_and_amount("宫保鸡丁 ¥48") == ("CNY", 48.0)
+    assert detect_currency_and_amount("日元 ¥1800") == ("JPY", 1800.0)
+    res = audit_receipt("拉面 180\n饮料 100\n合计 ¥280", split_count=2)
+    assert res["currency"] == "CNY"
+    assert res["total"] == 280.0
+    assert res["total_cny"] == 280.0
+    assert res["per_person_cny"] == 140.0
+
+
 def test_receipt_aa_split_with_tax_and_tip() -> None:
     """Verify receipt line-item sum, tax, tip, and 3-way AA split arithmetic."""
     receipt = "Ramen 12.50\nGyoza 6.50\nTax 1.50\nTip 3.50\nTotal $24.00"
@@ -61,9 +73,17 @@ def test_receipt_discrepancy_detection() -> None:
     ("Ebi Fry & Kani Salad", "shellfish"),
     ("蒜蓉粉丝蒸扇贝", "shellfish"),
     ("Classic Wheat Ramen with Soy Sauce", "gluten"),
+    ("soy-sauce chicken", "gluten"),
+    ("soysauce", "gluten"),
+    ("生抽蒸鱼", "gluten"),
     ("Tonkotsu Ramen with Chashu", "pork"),
+    ("Tonkatsu curry", "pork"),
     ("香煎培根意面", "pork"),
     ("Four Cheese Margherita Pizza", "dairy"),
+    ("乳酪蛋糕", "dairy"),
+    ("contains dairy", "dairy"),
+    ("Kung Pao Chicken", "peanut"),
+    ("宫保鸡丁", "peanut"),
 ])
 def test_allergen_100_percent_recall(dish_text: str, expected_key: str) -> None:
     """Verify 100% recall on hidden allergen & dietary traps."""
