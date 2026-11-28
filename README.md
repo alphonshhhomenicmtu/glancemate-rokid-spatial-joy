@@ -44,23 +44,24 @@ scripts/deploy_cloudrun_skill.sh --deploy
 
 ## ModelScope static studio
 
-`scripts/export_static_studio.sh` rewrites a local `dist-static/` from the docs showcase: `index.html`, the narrated mp4, both HUD PNGs, the 512 icon, and a static `ms_deploy.json` (`sdk_type: static`, no port, no keys). Upload the files inside `dist-static/`, not the folder itself. `dist-static/` is a build output and is not committed. The source page in `docs/` is unchanged.
+`scripts/export_static_studio.sh` rewrites a local `dist-static/` from the docs showcase: `index.html`, the narrated mp4, the three HUD PNGs, the 512 icon, and a static `ms_deploy.json` (`sdk_type: static`, no port, no keys). Upload the files inside `dist-static/`, not the folder itself. `dist-static/` is a build output and is not committed. The source page in `docs/` is unchanged.
 
 ```bash
 bash scripts/export_static_studio.sh
 ```
 
-Latest local run of that pytest command: **37 passed in 0.73s** (2026-11-27). No API key is read. `GLANCEMATE_OFFLINE_MOCK` defaults to true, and `ROKID_SK`, `AGORA_APP_ID`, `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET`, and `VLM_API_KEY` default to empty strings in `src/config.py`.
+Latest local run of that pytest command: **61 passed in 0.38s** (2026-11-28). No API key is read. `GLANCEMATE_OFFLINE_MOCK` defaults to true, and `ROKID_SK`, `AGORA_APP_ID`, `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET`, and `VLM_API_KEY` default to empty strings in `src/config.py`.
 
 ## Showcase
 
-Static page: [`docs/index.html`](docs/index.html). On GitHub Pages (`/docs`), that page plays the narrated demo and shows the two HUD stills plus the store icon.
+Static page: [`docs/index.html`](docs/index.html). On GitHub Pages (`/docs`), that page plays the narrated demo and shows the three HUD stills plus the store icon.
 
 | File | What it is |
 | --- | --- |
 | [`docs/demo-narrated-1080p.mp4`](docs/demo-narrated-1080p.mp4) | Narrated demo. H.264 + AAC, 1920×1080, 30 fps, **50.500 s**, 2.0 MB, integrated loudness **−14.0 LUFS**. |
 | [`docs/hud-menu-translate.png`](docs/hud-menu-translate.png) | Waveguide still, 1076×462. `MENU_TRANSLATE_PRICE`: 豚骨拉面, `JPY 1800 ≈ ¥86.40`, gluten and pork warning. |
 | [`docs/hud-receipt-split.png`](docs/hud-receipt-split.png) | Waveguide still, 1076×462. `RECEIPT_SPLIT_AUDIT`: USD 24.00, ¥174.00, 3-person split, tax and tip. |
+| [`docs/hud-allergen-alert.png`](docs/hud-allergen-alert.png) | Waveguide still, 1076×462. Allergen alert: Pad Thai, peanut hit on satay. |
 | [`docs/store-icon-512.png`](docs/store-icon-512.png) | Store icon, 512×512 RGB PNG. |
 
 `docs/demo-1080p.mp4` is the earlier silent 60-second take. Use the narrated file as the store preview. Paste fields and the preview checklist are in `ROKID_STORE_SUBMISSION_KIT.md`.
@@ -70,7 +71,7 @@ Static page: [`docs/index.html`](docs/index.html). On GitHub Pages (`/docs`), th
 - `src/` — FastAPI AIUI Skill backend, intent router, FX/allergen/receipt engine, HUD formatter, Agora v2 adapter.
 - `web/` — Interactive dark-emerald AR waveguide HUD simulator with live line-budget & latency telemetry.
 - `aiui_studio/` — Ready-to-paste Rokid AIUI Studio project (`app.json`, `app.js`, `pages/index/index.ink`).
-- `tests/` — Automated regression and voice-intent suite. 37 tests, offline.
-- `docs/` — Narrated demo, two HUD PNGs, 512 icon, and `index.html` for GitHub Pages.
+- `tests/` — Automated regression and voice-intent suite. 61 tests, offline.
+- `docs/` — Narrated demo, three HUD PNGs, 512 icon, and `index.html` for GitHub Pages.
 - `DEPLOY_TO_AIUI_STUDIO.md` — Step-by-step Day-1 deployment guide for Rokid AIUI Store.
 - `.env.example` — blank credential slots. Do not commit a filled `.env`. `.gitignore` excludes `.env`, virtualenvs, `__pycache__`, and `.pytest_cache`.

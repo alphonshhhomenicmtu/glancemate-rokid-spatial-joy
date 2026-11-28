@@ -29,6 +29,23 @@ def test_currency_detection_formats() -> None:
     assert detect_currency_and_amount("350 THB") == ("THB", 350.0)
 
 
+@pytest.mark.parametrize("text,expected", [
+    ("豚骨拉面 ¥1800", ("JPY", 1800.0)),
+    ("寿司 ¥680", ("JPY", 680.0)),
+    ("刺身 ¥1200", ("JPY", 1200.0)),
+    ("天妇罗 ¥900", ("JPY", 900.0)),
+    ("寿喜烧 ¥3500", ("JPY", 3500.0)),
+    ("大阪烧 ¥1100", ("JPY", 1100.0)),
+    ("章鱼烧 ¥700", ("JPY", 700.0)),
+    ("豚骨拉面 合计 ¥1800", ("CNY", 1800.0)),
+    ("宫保鸡丁 寿司 ¥48", ("CNY", 48.0)),
+    ("豚骨拉面 ¥1800\n合计 ¥1800", ("JPY", 1800.0)),
+])
+def test_japanese_dish_yen_defaults_to_jpy(text: str, expected: tuple) -> None:
+    """Japanese dish names with ¥ are JPY unless the same line is a Chinese bill or dish."""
+    assert detect_currency_and_amount(text) == expected
+
+
 def test_chinese_yuan_bill_stays_cny() -> None:
     """Bare ¥ on a Chinese bill is CNY, including amounts at or above 200."""
     assert detect_currency_and_amount("合计 ¥280") == ("CNY", 280.0)

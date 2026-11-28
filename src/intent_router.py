@@ -21,8 +21,8 @@ _INTENT_PATTERNS: Dict[IntentType, List[Tuple[str, float]]] = {
     IntentType.RECEIPT_SPLIT_AUDIT: [
         (r"\breceipt\b|\bbill\b|\bcheck\b|\binvoice\b", 2.6),
         (r"小票|账单|买单|结账|发票|明细", 2.8),
-        (r"\bsplit\b|\bper person\b|\bdivide by\b|\baa\b", 2.8),
-        (r"平摊|人均|几个人分|AA制|AA一下|每个人多少", 3.0),
+        (r"\bsplit\b|\bper person\b|\bdivide by\b|(?<![A-Za-z])AA(?![A-Za-z])", 2.8),
+        (r"平摊|人均|几个人分|AA制|AA一下|每个人多少|每人", 3.0),
         (r"\btip\b|\bgratuity\b|\bservice charge\b|\btax\b", 2.0),
         (r"小费|服务费|税费|消费税", 2.2),
     ],
@@ -81,6 +81,11 @@ def classify_intent(utterance: str, ocr_text: Optional[str] = None) -> Tuple[Int
     # Disambiguation: if receipt/split words appear alongside currency, prefer receipt_split_audit
     if scores[IntentType.RECEIPT_SPLIT_AUDIT] >= 3.0 and scores[IntentType.MENU_TRANSLATE_PRICE] > 0:
         scores[IntentType.RECEIPT_SPLIT_AUDIT] += 1.5
+
+    # "AA" / "平摊" / "每人" is a split-bill request. A price in the OCR
+    # (¥, $, "多少钱") must not pull that utterance into menu translation.
+    if re.search(r"(?<![A-Za-z])AA(?![A-Za-z])|平摊|每人", utterance):
+        scores[IntentType.RECEIPT_SPLIT_AUDIT] += 4.0
 
     best_intent = max(scores, key=lambda k: scores[k])
     best_score = scores[best_intent]

@@ -45,6 +45,24 @@ EVAL_CASES = [
 ]
 
 
+@pytest.mark.parametrize("utt,ocr", [
+    ("帮我算一下这张小票3个人AA每人多少钱", "Total $24.00"),
+    ("3个人AA多少钱", "¥1800"),
+    ("我们平摊这顿", "合计 ¥280"),
+    ("每人多少", "Total €68.00"),
+])
+def test_split_bill_cues_beat_priced_ocr(utt: str, ocr: str) -> None:
+    """AA / 平摊 / 每人 with a price in the OCR stays on the bill-split intent."""
+    predicted, _conf = classify_intent(utt, ocr)
+    assert predicted == IntentType.RECEIPT_SPLIT_AUDIT
+
+
+def test_menu_price_without_split_cue_stays_menu() -> None:
+    """A menu question with a yen OCR line is still menu translation."""
+    predicted, _conf = classify_intent("帮我翻译这个菜单多少钱", "Tonkotsu Ramen ¥1800")
+    assert predicted == IntentType.MENU_TRANSLATE_PRICE
+
+
 def test_bilingual_intent_eval_accuracy_ge_95_percent() -> None:
     """Verify >= 95% intent accuracy across 32 bilingual CN/EN everyday utterances."""
     correct = 0

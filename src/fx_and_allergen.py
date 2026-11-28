@@ -132,20 +132,48 @@ def _normalize_currency(token: str, amount: float = 0.0) -> str:
     return "CNY"
 
 
-def _currency_for_yuan_symbol(text: str, symbol_index: int, amount: float) -> str:
-    """Disambiguate a bare ¥ / ￥ using the characters immediately before it.
+# Japanese menu names that use ¥ for yen even when the label is written in Chinese.
+_JP_YEN_DISHES: Tuple[str, ...] = (
+    "豚骨拉面",
+    "寿司",
+    "刺身",
+    "天妇罗",
+    "寿喜烧",
+    "大阪烧",
+    "章鱼烧",
+)
 
-    A Chinese bill or menu token (合计 ¥280, 宫保鸡丁 ¥48) is CNY.
+# Same-line bill words or Chinese dish names override the Japanese-dish default.
+_CN_BILL_CONTEXT: Tuple[str, ...] = (
+    "合计", "总计", "实付", "应付", "小计", "发票", "小票", "账单", "人民币",
+)
+_CN_DISH_CONTEXT: Tuple[str, ...] = (
+    "宫保", "鱼香", "麻婆", "回锅", "红烧", "糖醋", "小笼",
+)
+
+
+def _currency_for_yuan_symbol(text: str, symbol_index: int, amount: float) -> str:
+    """Disambiguate a bare ¥ / ￥.
+
+    A Chinese bill or dish on the same line (合计 ¥280, 宫保鸡丁 ¥48) is CNY.
+    A well-known Japanese dish on that line (豚骨拉面 ¥1800, 寿司 ¥680) is JPY.
     Romaji such as 'Tonkotsu Ramen ¥1800' stays JPY when the amount is >= 200.
     An explicit 日元 / 円 prefix stays JPY.
     """
+    line_start = text.rfind("\n", 0, symbol_index) + 1
+    prefix = re.sub(r"\s+", "", text[line_start:symbol_index])
+    if "日元" in prefix[-4:] or prefix.endswith("円"):
+        return "JPY"
+    if any(mark in prefix for mark in _CN_BILL_CONTEXT):
+        return "CNY"
+    if any(dish in prefix for dish in _CN_DISH_CONTEXT):
+        return "CNY"
+    if any(dish in prefix for dish in _JP_YEN_DISHES):
+        return "JPY"
     i = symbol_index - 1
     while i >= 0 and text[i] in " \t":
         i -= 1
     if i >= 0 and "\u4e00" <= text[i] <= "\u9fff":
-        tail = text[max(0, i - 3): i + 1]
-        if "日元" in tail or text[i] == "円":
-            return "JPY"
         return "CNY"
     return "JPY" if amount >= 200 else "CNY"
 
