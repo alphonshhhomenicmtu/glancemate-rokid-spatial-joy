@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>镜译通 GlanceMate · Judge sandbox</title>
+  <link rel="icon" href="data:," />
+  <style>
+    :root { color-scheme: dark; --bg: #04140c; --card: #072016; --line: #134d32; --text: #e7fff2; --muted: #8fbfa8; --green: #00ff88; --warn: #ffb020; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; max-width: 100%; }
+    body { font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif; background: var(--bg); color: var(--text); }
+    main { width: 100%; max-width: 720px; margin: 0 auto; padding: 16px 12px 40px; }
+    h1 { font-size: 22px; line-height: 1.3; margin: 0 0 8px; }
+    h1 span { color: var(--green); }
+    p { line-height: 1.45; margin: 0 0 10px; overflow-wrap: anywhere; }
+    a { color: var(--green); }
+    .muted { color: var(--muted); font-size: 14px; }
+    .scenes { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 14px 0; }
+    button { width: 100%; max-width: 100%; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; text-align: left; overflow-wrap: anywhere; }
+    button[aria-selected="true"] { border-color: var(--green); color: var(--green); }
+    button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+    .frame { width: 100%; max-width: 100%; padding: 14px 10px 16px; border: 1px solid var(--line); border-radius: 36px; background: #02110a; }
+    .lens { width: 100%; min-height: 148px; padding: 16px 12px; border-radius: 22px; background: radial-gradient(120% 90% at 50% 0%, rgba(0, 255, 136, 0.16), transparent 58%), #010a06; box-shadow: inset 0 0 28px rgba(0, 255, 136, 0.14); }
+    .hud-line { margin: 0; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; line-height: 1.55; color: var(--green); text-shadow: 0 0 8px rgba(0, 255, 136, 0.45); overflow-wrap: anywhere; }
+    .hit { color: var(--warn); text-shadow: 0 0 8px rgba(255, 176, 32, 0.45); }
+    .meta { margin-top: 12px; }
+    #ocr { white-space: pre-wrap; }
+    @media (min-width: 720px) {
+      .scenes { grid-template-columns: 1fr 1fr; }
+      main { padding: 28px 18px 48px; }
+      h1 { font-size: 28px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>镜译通 <span>GlanceMate</span></h1>
+    <p class="muted">Rokid Spatial Joy judge sandbox. Five scenes, frozen from the offline Python engine. This file does not load a CDN, a font host, or an API.</p>
+    <p class="muted"><a href="index.html">Back to the preview</a></p>
+    <div class="scenes" role="tablist" aria-label="HUD scenes" id="scenes"></div>
+    <div class="frame">
+      <div class="lens" id="lens" aria-live="polite"></div>
+    </div>
+    <p class="meta muted" id="say"></p>
+    <p class="meta muted" id="ocr"></p>
+    <p class="meta muted" id="intent"></p>
+    <p class="meta muted" id="tts"></p>
+  </main>
+  <script>
+    "use strict";
+    var SCENES = [
+      {
+        label: "1 · 豚骨拉面 ¥1800 → JPY/CNY",
+        say: "帮我翻译这个菜单多少钱",
+        ocr: "豚骨拉面 ¥1800",
+        intent: "menu_translate_price",
+        fact: "JPY 1800 → CNY 86.40",
+        lines: ["菜品翻译与汇算", "JPY 1800 ≈ ¥86.40", "忌口预警: 麸质/小麦,含猪肉(非清真)"],
+        tts: "菜品翻译与汇算，1800JPY约合人民币86.4元，注意含麸质/小麦,含猪肉(非清真)。"
+      },
+      {
+        label: "2 · 宫保鸡丁 ¥48 → CNY",
+        say: "这道宫保鸡丁多少钱",
+        ocr: "宫保鸡丁 ¥48",
+        intent: "menu_translate_price",
+        fact: "CNY 48.00 → CNY 48.00",
+        lines: ["菜品翻译与汇算", "CNY 48 ≈ ¥48.00", "忌口预警: 花生"],
+        tts: "菜品翻译与汇算，48CNY约合人民币48.0元，注意含花生。"
+      },
+      {
+        label: "3 · 3人AA 合计¥280",
+        say: "帮我算一下这张小票3个人AA每人多少钱",
+        ocr: "拉面 180\n饮料 100\n合计 ¥280",
+        intent: "receipt_split_audit",
+        fact: "CNY 280.00 · 3人 · ¥93.33 each",
+        lines: ["账单合计: CNY 280.00", "折合人民币: ¥280.00", "3人AA: CNY93.33/人(¥93.3)", "含税0.0 小费0.0"],
+        tts: "账单总计280.00CNY，约合280.0元，3人AA每人93.3元。"
+      },
+      {
+        label: "4 · 花生 / 甲壳类",
+        say: "这道菜含不含花生和海鲜？",
+        ocr: "Pad Thai with shrimp ฿280",
+        intent: "menu_translate_price",
+        fact: "THB 280 → CNY 58.80 · peanut + shellfish",
+        lines: ["泰式炒河粉", "THB 280 ≈ ¥58.80", "忌口预警: 花生,海鲜/贝类"],
+        tts: "泰式炒河粉，280THB约合人民币58.8元，注意含花生,海鲜/贝类。"
+      },
+      {
+        label: "5 · 英文菜单翻译+换算",
+        say: "帮我翻译这个英文菜单多少钱",
+        ocr: "Shrimp Tempura €24.50",
+        intent: "menu_translate_price",
+        fact: "鲜虾天妇罗 · EUR 24.50 → CNY 192.32",
+        lines: ["鲜虾天妇罗", "EUR 24.5 ≈ ¥192.32", "忌口预警: 海鲜/贝类,麸质/小麦"],
+        tts: "鲜虾天妇罗，24.5EUR约合人民币192.3元，注意含海鲜/贝类,麸质/小麦。"
+      }
+    ];
+    var MARKS = ["含猪肉(非清真)", "海鲜/贝类", "麸质/小麦", "Shellfish/Seafood", "Gluten/Wheat", "Pork(Non-Halal)", "花生"];
+    var scenesEl = document.getElementById("scenes");
+    var lensEl = document.getElementById("lens");
+    var buttons = [];
+
+    function paintLine(text) {
+      var p = document.createElement("p");
+      p.className = "hud-line";
+      var rest = text;
+      while (rest.length) {
+        var hitAt = -1;
+        var hit = "";
+        for (var i = 0; i < MARKS.length; i++) {
+          var at = rest.indexOf(MARKS[i]);
+          if (at !== -1 && (hitAt === -1 || at < hitAt)) {
+            hitAt = at;
+            hit = MARKS[i];
+          }
+        }
+        if (hitAt === -1) {
+          p.appendChild(document.createTextNode(rest));
+          break;
+        }
+        if (hitAt > 0) p.appendChild(document.createTextNode(rest.slice(0, hitAt)));
+        var em = document.createElement("span");
+        em.className = "hit";
+        em.textContent = hit;
+        p.appendChild(em);
+        rest = rest.slice(hitAt + hit.length);
+      }
+      return p;
+    }
+
+    function show(index) {
+      var scene = SCENES[index];
+      lensEl.replaceChildren();
+      for (var i = 0; i < scene.lines.length; i++) lensEl.appendChild(paintLine(scene.lines[i]));
+      document.getElementById("say").textContent = "Say: " + scene.say;
+      document.getElementById("ocr").textContent = "OCR: " + scene.ocr;
+      document.getElementById("intent").textContent = scene.intent + " · " + scene.fact;
+      document.getElementById("tts").textContent = "TTS: " + scene.tts;
+      for (var b = 0; b < buttons.length; b++) buttons[b].setAttribute("aria-selected", b === index ? "true" : "false");
+    }
+
+    for (var n = 0; n < SCENES.length; n++) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("role", "tab");
+      btn.textContent = SCENES[n].label;
+      btn.addEventListener("click", show.bind(null, n));
+      scenesEl.appendChild(btn);
+      buttons.push(btn);
+    }
+    show(0);
+  </script>
+</body>
+</html>

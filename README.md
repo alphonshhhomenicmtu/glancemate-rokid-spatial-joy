@@ -54,7 +54,7 @@ Latest local run of that pytest command: **61 passed in 0.38s** (2026-11-28). No
 
 ## Showcase
 
-Static page: [`docs/index.html`](docs/index.html). On GitHub Pages (`/docs`), that page plays the narrated demo and shows the three HUD stills plus the store icon.
+Static page: [`docs/index.html`](docs/index.html). On GitHub Pages (`/docs`), that page plays the narrated demo and shows the three HUD stills plus the store icon. Judges can open [`docs/demo-sandbox.html`](docs/demo-sandbox.html) from that page and click five offline HUD scenes. The sandbox is one HTML file, with no CDN and no API call.
 
 | File | What it is |
 | --- | --- |
@@ -62,6 +62,7 @@ Static page: [`docs/index.html`](docs/index.html). On GitHub Pages (`/docs`), th
 | [`docs/hud-menu-translate.png`](docs/hud-menu-translate.png) | Waveguide still, 1076×462. `MENU_TRANSLATE_PRICE`: 豚骨拉面, `JPY 1800 ≈ ¥86.40`, gluten and pork warning. |
 | [`docs/hud-receipt-split.png`](docs/hud-receipt-split.png) | Waveguide still, 1076×462. `RECEIPT_SPLIT_AUDIT`: USD 24.00, ¥174.00, 3-person split, tax and tip. |
 | [`docs/hud-allergen-alert.png`](docs/hud-allergen-alert.png) | Waveguide still, 1076×462. Allergen alert: Pad Thai, peanut hit on satay. |
+| [`docs/demo-sandbox.html`](docs/demo-sandbox.html) | Static judge sandbox. Five scenes, frozen engine lines, no CDN. |
 | [`docs/store-icon-512.png`](docs/store-icon-512.png) | Store icon, 512×512 RGB PNG. |
 
 `docs/demo-1080p.mp4` is the earlier silent 60-second take. Use the narrated file as the store preview. Paste fields and the preview checklist are in `ROKID_STORE_SUBMISSION_KIT.md`.
@@ -72,6 +73,6 @@ Static page: [`docs/index.html`](docs/index.html). On GitHub Pages (`/docs`), th
 - `web/` — Interactive dark-emerald AR waveguide HUD simulator with live line-budget & latency telemetry.
 - `aiui_studio/` — Ready-to-paste Rokid AIUI Studio project (`app.json`, `app.js`, `pages/index/index.ink`).
 - `tests/` — Automated regression and voice-intent suite. 61 tests, offline.
-- `docs/` — Narrated demo, three HUD PNGs, 512 icon, and `index.html` for GitHub Pages.
+- `docs/` — Narrated demo, three HUD PNGs, 512 icon, `index.html`, and `demo-sandbox.html` for GitHub Pages.
 - `DEPLOY_TO_AIUI_STUDIO.md` — Step-by-step Day-1 deployment guide for Rokid AIUI Store.
 - `.env.example` — blank credential slots. Do not commit a filled `.env`. `.gitignore` excludes `.env`, virtualenvs, `__pycache__`, and `.pytest_cache`.

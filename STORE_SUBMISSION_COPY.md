@@ -35,7 +35,7 @@
 **为什么它真正适合 AR 眼镜？**
 - **严格光波导 HUD 预算**：每帧强制 `≤ 4 行`、每行 `≤ 18 个汉字 / ≤ 36 个 ASCII 字符（≤ 36 显示宽度单位）`，不遮挡现实视野。
 - **短促自然语音播报**：TTS 输出强制压缩在 `≤ 12 秒`（英文 `< 25 词`），抬眼即看、开口即走。
-- **零密钥离线确定性兜底 + GPU VLM 无缝扩展**：内置零外部依赖的确定性推理引擎（`37/37` 自动化测试，本机复测 `0.43s` 全通过），并支持通过 `VLM_BASE_URL` 接入云端 96GB Blackwell `Qwen2.5-VL` 多模态大模型。
+- **零密钥离线确定性兜底 + GPU VLM 无缝扩展**：内置零外部依赖的确定性推理引擎（`61/61` 自动化测试，2026-11-28 全通过），并支持通过 `VLM_BASE_URL` 接入云端 96GB Blackwell `Qwen2.5-VL` 多模态大模型。
 
 ### English Version (Global / Judge Summary)
 
@@ -72,9 +72,9 @@
 ## 5. Technical Highlights / 技术亮点（评测数据）
 
 - **AR HUD Constraint Compliance**: `100%` pass rate enforcing `<= 4` lines, `<= 36` display width units (`<= 18` CJK / `<= 36` ASCII), and `<= 12s` TTS (`< 25` English words).
-- **Bilingual Intent Classification**: `96.88%` accuracy on bilingual CN/EN evaluation suite (`tests/test_intent_router.py`).
-- **Allergen Safety Recall**: `100%` recall across 10 bilingual allergen test cases (`peanut`, `shellfish`, `gluten`, `pork`, `dairy`).
-- **Automated Verification**: `37 / 37` pytest cases passing in `0.73s` on the 2026-11-27 re-run, with zero external secrets required (`GLANCEMATE_OFFLINE_MOCK=true`).
+- **Bilingual Intent Classification**: `32/32` on the bilingual CN/EN utterance set in `tests/test_intent_router.py`.
+- **Allergen Safety Recall**: the 18-dish parametrized list in `tests/test_fx_receipt_allergen.py` hits the expected key (`peanut`, `shellfish`, `gluten`, `pork`, `dairy`).
+- **Automated Verification**: `61 / 61` pytest cases passing on the 2026-11-28 run, with zero external secrets required (`GLANCEMATE_OFFLINE_MOCK=true`).
 - **Web Simulator QA**: `0` console errors across all 5+1 interactive HUD scenarios; sub-`5ms` p95 local skill latency.
 - **VLM & Cloud Readiness**: Drop-in `OpenAI-compatible` VLM hook (`VLM_BASE_URL` -> `Qwen2.5-VL` on 96GB Blackwell GPU) + Rokid AIUI Studio `app.json` / `app.js` / `index.ink` bundle.
 

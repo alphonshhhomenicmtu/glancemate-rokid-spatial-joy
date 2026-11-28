@@ -62,7 +62,7 @@ Router: `src/intent_router.py`. Skill entry: `POST /api/aiui/skill`. Five ids:
 
 HUD budget enforced in `src/hud_formatter.py`: ≤ 4 lines, ≤ 18 CJK or ≤ 36 ASCII per line (≤ 36 display units), spoken line under 25 English words and about 12 seconds.
 
-**Do not use this sentence in the store video.** `帮我算一下这张小票3个人AA每人多少钱` with a price in the OCR is the one miss in the 32-utterance set. It is labeled `receipt_split_audit` and the router returns `menu_translate_price` (31/32 = 96.875%). The suite still passes because the bar is 95%. Say `核对这张发票` instead.
+`帮我算一下这张小票3个人AA每人多少钱` with a price in the OCR routes to `receipt_split_audit`. The 32-utterance set in `tests/test_intent_router.py` is **32/32**. The filmed demo line can stay `核对这张发票`.
 
 `aiui_studio/app.js` still points at `https://your-deployed-host.example.com/api/aiui/skill`. That host is a placeholder. Replace it with the real HTTPS origin before review. Offline tests do not need that host.
 
@@ -88,7 +88,7 @@ Data path:
 
 ## 5. Demo script (about 40 seconds)
 
-Use this order. Each line is one of the 31 utterances the router gets right. Record at 1:1 if you can. Studio recommends 15–45 seconds, MP4, at most 60 seconds, at most about 50 MB, and 3 to 5 preview files.
+Use this order. Each spoken line is in the 32-utterance set, which scores 32/32. Record at 1:1 if you can. Studio recommends 15–45 seconds, MP4, at most 60 seconds, at most about 50 MB, and 3 to 5 preview files.
 
 | Sec | Say | Also in view | Expect |
 | --- | --- | --- | --- |
@@ -105,7 +105,7 @@ Primary preview video `docs/demo-narrated-1080p.mp4`: H.264 + AAC, 1920×1080, 3
 
 Static showcase, same four files: `docs/index.html`.
 
-`docs/glancemate-deck.pdf` is **6 pages**. The first page still says the tests finished in 0.39s. This re-run is 0.43s. Do not quote the slide clock in the form. The PDF is also not a substitute for a JPG/PNG screenshot.
+`docs/glancemate-deck.pdf` is **6 pages**. The first page still says `37/37` and that the tests finished in 0.39s. The suite is now 61 passed. Do not quote the slide clock or the slide count in the form. The PDF is also not a substitute for a JPG/PNG screenshot.
 
 ## 6. Weekly-board submission
 
@@ -137,13 +137,13 @@ cd /Users/mac/GENAI/agent-earn/domestic/rokid-spatial-joy-2026
 PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q
 ```
 
-Result on 2026-11-27, this machine: **37 passed in 0.73s**. An earlier run on the same day was 0.43s. The pass count is 37 either way. `README.md` and `docs/index.html` cite this 0.73s run. Do not quote a slide clock in the form.
+Result on 2026-11-28, this machine: **61 passed**. `README.md` and `docs/index.html` cite **61/61**. Do not quote a slide clock in the form.
 
 | Check | Result |
 | --- | --- |
-| Collected cases | 37 (5 FX rates, 10 allergen dishes, 4 language lines, plus the other cases) |
-| Intent set | 31/32 correct, 96.875%, threshold 95% |
-| Allergen dishes in `tests/test_fx_receipt_allergen.py` | 10/10 of that parametrized list hit the expected key |
+| Collected cases | 61 |
+| Intent set | 32/32 on the 32-utterance set in `tests/test_intent_router.py` |
+| Allergen dishes in `tests/test_fx_receipt_allergen.py` | 18/18 of that parametrized list hit the expected key |
 | HUD | 4-line and TTS budget tests passed |
 | Agora | Barge-in lifecycle, `112` ingest, wrong event type rejected, malformed turns rejected |
 | HTTP | `/health`, `/api/aiui/skill`, Metis-shaped callback, `/api/agora/session`, `/api/agora/webhook` |
@@ -158,4 +158,4 @@ Result on 2026-11-27, this machine: **37 passed in 0.73s**. An earlier run on th
 | `https://docs.agora.io/en/conversational-ai/overview/product-overview` | HTTP 200 |
 | `http://127.0.0.1:8000/` | Local simulator only. Not checked as a public URL. |
 
-Before you click submit: replace the placeholder endpoint, capture the two HUD stills, and do not speak the one failing AA sentence on camera.
+Before you click submit: replace the placeholder endpoint. The AA sentence with a priced OCR line now routes to `receipt_split_audit`.

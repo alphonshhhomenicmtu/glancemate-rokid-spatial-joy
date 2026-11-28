@@ -11,6 +11,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 cp "$ROOT/docs/index.html" "$OUT/index.html"
+cp "$ROOT/docs/demo-sandbox.html" "$OUT/demo-sandbox.html"
 cp "$ROOT/docs/demo-narrated-1080p.mp4" "$OUT/demo-narrated-1080p.mp4"
 cp "$ROOT/docs/hud-menu-translate.png" "$OUT/hud-menu-translate.png"
 cp "$ROOT/docs/hud-receipt-split.png" "$OUT/hud-receipt-split.png"
