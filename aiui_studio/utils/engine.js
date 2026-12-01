@@ -1,0 +1,1085 @@
+// Pure-JS on-device GlanceMate AR HUD Engine for Rokid AIUI 1.3.0
+// Zero external network dependencies; deterministic <50ms execution on glasses.
+
+export const HUD_LIMITS = {
+  MAX_LINES: 4,
+  MAX_DISPLAY_UNITS: 36, // <= 18 CJK chars (2 units each) or <= 36 ASCII chars (1 unit each)
+  MAX_TTS_SECONDS: 12.0,
+  MAX_EN_TTS_WORDS: 24,
+  MAX_ZH_TTS_CHARS: 54,
+};
+
+export const FX_TO_CNY = {
+  JPY: 0.048, // 100 JPY = 4.80 CNY
+  EUR: 7.85,  // 1 EUR = 7.85 CNY
+  USD: 7.25,  // 1 USD = 7.25 CNY
+  GBP: 9.15,  // 1 GBP = 9.15 CNY
+  THB: 0.21,  // 100 THB = 21.00 CNY
+  CNY: 1.0,
+};
+
+export const ALLERGEN_RULES = {
+  peanut: {
+    zh: '花生',
+    en: 'Peanut',
+    keywords: [
+      'peanut', 'peanuts', 'groundnut', 'satay', 'arachis', 'pad thai',
+      'kung pao', 'kungpao',
+      '花生', '花生酱', '花生碎', '沙爹', '宫保',
+    ],
+  },
+  shellfish: {
+    zh: '海鲜/贝类',
+    en: 'Shellfish',
+    keywords: [
+      'shrimp', 'prawn', 'crab', 'lobster', 'oyster', 'clam', 'mussel',
+      'scallop', 'shellfish', 'seafood', 'ebi', 'kani', 'calamari', 'squid',
+      '虾', '蟹', '龙虾', '生蚝', '蛤蜊', '扇贝', '贝类', '海鲜', '鱿鱼',
+    ],
+  },
+  gluten: {
+    zh: '麸质/小麦',
+    en: 'Gluten',
+    keywords: [
+      'wheat', 'gluten', 'barley', 'rye', 'bread', 'pasta', 'noodle',
+      'ramen', 'udon', 'soy sauce', 'soysauce', 'tempura', 'flour',
+      '小麦', '麸质', '面筋', '面包', '意面', '拉面', '乌冬', '面粉', '酱油', '生抽',
+    ],
+  },
+  pork: {
+    zh: '猪肉(非清真)',
+    en: 'Pork(Non-Halal)',
+    keywords: [
+      'pork', 'bacon', 'ham', 'lard', 'tonkotsu', 'tonkatsu', 'chashu', 'prosciutto',
+      'sausage', 'pepperoni', 'chorizo', 'buta',
+      '猪肉', '培根', '火腿', '猪油', '豚骨', '叉烧', '五花肉', '香肠', '排骨',
+    ],
+  },
+  dairy: {
+    zh: '乳制品',
+    en: 'Dairy',
+    keywords: [
+      'milk', 'cheese', 'cream', 'butter', 'yogurt', 'whey', 'casein', 'latte', 'dairy',
+      '牛奶', '奶酪', '芝士', '奶油', '黄油', '酸奶', '乳制品', '乳酪',
+    ],
+  },
+};
+
+export const DISH_TRANSLATIONS = {
+  'tonkotsu ramen': '豚骨拉面',
+  'pad thai': '泰式炒河粉',
+  'shrimp tempura': '鲜虾天妇罗',
+  'satay chicken': '沙爹鸡肉串',
+  'margherita pizza': '玛格丽特披萨',
+  'crab omelette': '蟹肉滑蛋',
+  'beef udon': '牛肉乌冬面',
+  'caesar salad': '凯撒沙拉',
+  'grilled salmon': '香煎三文鱼',
+  'pork katsu': '炸猪排',
+};
+
+const JP_YEN_DISHES = [
+  '豚骨拉面', '寿司', '刺身', '天妇罗', '寿喜烧', '大阪烧', '章鱼烧',
+];
+
+const CN_BILL_CONTEXT = [
+  '合计', '总计', '实付', '应付', '小计', '发票', '小票', '账单', '人民币',
+];
+
+const CN_DISH_CONTEXT = [
+  '宫保', '鱼香', '麻婆', '回锅', '红烧', '糖醋', '小笼',
+];
+
+const SIGN_PATTERNS = [
+  {
+    id: 'airport_gate',
+    pattern: /terminal\s*2|\bt2\b|departures|boarding\s*gate|gate\s*([a-z0-9]+)|航站楼|登机口/i,
+    zhTitle: 'T2航站楼 / 登机口指引',
+    enTitle: 'T2 Departures & Gate',
+    zhSteps: '直行200m右转乘扶梯上2F安检',
+    enSteps: 'Walk 200m straight, right, up.',
+    zhNote: '核对登机牌与安检口指示灯',
+    enNote: 'Verify boarding pass at lane.',
+  },
+  {
+    id: 'metro_exit',
+    pattern: /exit\s*([a-z0-9]+)|出口|metro|subway|transfer|换乘|platform\s*(\d+)|站台/i,
+    zhTitle: '地铁站台 / 出口换乘',
+    enTitle: 'Subway Exit & Transfer',
+    zhSteps: '沿蓝线走80m下楼至2号站台',
+    enSteps: 'Follow blue line 80m to Plat 2.',
+    zhNote: '注意双向发车方向标识',
+    enNote: 'Confirm train bound on board.',
+  },
+  {
+    id: 'restricted_area',
+    pattern: /no\s*entry|do\s*not\s*enter|staff\s*only|禁止入内|非请勿入|禁止通行/i,
+    zhTitle: '禁止通行区域警示',
+    enTitle: 'Restricted: Staff Only',
+    zhSteps: '前方员工通道禁入，绕行左侧',
+    enSteps: 'Staff area ahead. Detour left.',
+    zhNote: '请沿绿色访客通道前行',
+    enNote: 'Follow green visitor signs.',
+  },
+];
+
+export const TECH_ERROR_DB = {
+  P0300: {
+    code: 'P0300',
+    severity: 'error',
+    zhName: 'P0300 发动机随机失火',
+    enName: 'P0300 Random Misfire',
+    zhRisk: '动力抖动 / 三元催化过热风险',
+    enRisk: 'Rough idle / catalyst overheat risk',
+    zhFix: '减速靠边，检查点火线圈与火花塞',
+    enFix: 'Pull over; inspect coils & spark plugs.',
+  },
+  E401: {
+    code: 'E401',
+    severity: 'warn',
+    zhName: 'E401 鉴权Token失效',
+    enName: 'E401 Auth Token Expired',
+    zhRisk: '端云会话鉴权被拒绝',
+    enRisk: 'Session authentication rejected',
+    zhFix: '刷新设备Token并校验NTP时间同步',
+    enFix: 'Refresh token and verify NTP sync.',
+  },
+  E502: {
+    code: 'E502',
+    severity: 'warn',
+    zhName: 'E502 网关上游超时',
+    enName: 'E502 Gateway Timeout',
+    zhRisk: '网关转发无响应或上行丢包',
+    enRisk: 'Upstream timeout or uplink packet loss',
+    zhFix: '检查Wi-Fi上行或切换5G热点重试',
+    enFix: 'Check Wi-Fi uplink or switch 5G.',
+  },
+  OVERHEAT: {
+    code: 'OVERHEAT',
+    severity: 'error',
+    zhName: 'OVERHEAT 设备过热告警',
+    enName: 'OVERHEAT Thermal Alert',
+    zhRisk: '机身温升触达保护阈值',
+    enRisk: 'Device thermal limit reached',
+    zhFix: '暂停高负载推流，保持散热口通畅',
+    enFix: 'Pause streaming and clear air vents.',
+  },
+};
+
+export const MODE_DEFINITIONS = [
+  {
+    id: 'menu',
+    index: 0,
+    shortLabel: '01 菜单',
+    titleZh: '菜单汇算与忌口',
+    codeLabel: '01/04 MENU',
+    samples: [
+      {
+        id: 'menu-jpy-tonkotsu',
+        label: '东京豚骨拉面 JPY',
+        utterance: '翻译菜单多少钱，有没有花生或猪肉过敏原',
+        ocrText: 'Tonkotsu Ramen ¥1800 (pork broth, wheat noodle, peanut oil)',
+        dietaryProfile: ['peanut', 'halal'],
+      },
+      {
+        id: 'menu-thb-padthai',
+        label: '曼谷炒河粉 THB',
+        utterance: '帮我看下菜单换算人民币和海鲜过敏原',
+        ocrText: 'Pad Thai ฿350 (shrimp, crushed peanuts, soy sauce)',
+        dietaryProfile: ['peanut', 'shellfish'],
+      },
+      {
+        id: 'menu-gbp-salmon',
+        label: '伦敦煎三文鱼 GBP',
+        utterance: '这个菜单换算人民币多少钱，有乳制品吗',
+        ocrText: 'Grilled Salmon £18.50 (butter cream sauce)',
+        dietaryProfile: ['dairy'],
+      },
+    ],
+  },
+  {
+    id: 'receipt',
+    index: 1,
+    shortLabel: '02 小票',
+    titleZh: '小票核验与AA',
+    codeLabel: '02/04 RECEIPT',
+    samples: [
+      {
+        id: 'receipt-eur-4way',
+        label: '欧洲账单 4人AA',
+        utterance: '帮我核对这张小票，4个人AA每人多少',
+        ocrText: 'Pasta €24.50\nSalad €8.50\nTax €3.30\nTip €3.70\nTotal €40.00',
+        splitCount: 4,
+      },
+      {
+        id: 'receipt-usd-3way',
+        label: '北美小票 3人AA',
+        utterance: '小票含税和小费核验，3人AA平摊',
+        ocrText: 'Steak $42.00; Soup $18.00; Tax $5.40; Tip $10.60; Total $76.00',
+        splitCount: 3,
+      },
+    ],
+  },
+  {
+    id: 'sign',
+    index: 2,
+    shortLabel: '03 路牌',
+    titleZh: '路牌下一步指引',
+    codeLabel: '03/04 SIGN',
+    samples: [
+      {
+        id: 'sign-t2-gate',
+        label: '机场T2登机口',
+        utterance: '前面路牌什么意思，登机口怎么走',
+        ocrText: 'Terminal 2 Departures -> Gate B12 Security',
+      },
+      {
+        id: 'sign-metro-exit',
+        label: '地铁换乘出口',
+        utterance: '地铁站台和出口往哪走',
+        ocrText: 'Subway Transfer Exit C -> Platform 2',
+      },
+      {
+        id: 'sign-staff-only',
+        label: '禁入区域标识',
+        utterance: '这个提示牌能不能进去',
+        ocrText: 'NO ENTRY - STAFF ONLY',
+      },
+    ],
+  },
+  {
+    id: 'tech',
+    index: 3,
+    shortLabel: '04 故障',
+    titleZh: 'OBD与硬件排查',
+    codeLabel: '04/04 TECH',
+    samples: [
+      {
+        id: 'tech-p0300',
+        label: 'OBD-II P0300',
+        utterance: '仪表盘报故障码怎么处理',
+        ocrText: 'OBD-II P0300 Check Engine Misfire',
+      },
+      {
+        id: 'tech-e401',
+        label: '鉴权码 E401',
+        utterance: '设备提示 E401 错误怎么排查',
+        ocrText: 'ERROR E401 AUTH TOKEN EXPIRED',
+      },
+      {
+        id: 'tech-e502',
+        label: '网关码 E502',
+        utterance: '终端出现 E502 报错怎么修',
+        ocrText: 'HTTP E502 UPSTREAM GATEWAY TIMEOUT',
+      },
+      {
+        id: 'tech-overheat',
+        label: '过热 OVERHEAT',
+        utterance: '眼镜提示过热告警怎么处理',
+        ocrText: 'WARNING OVERHEAT THERMAL LIMIT',
+      },
+    ],
+  },
+];
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function round2(num) {
+  return Math.round((Number(num) + Number.EPSILON) * 100) / 100;
+}
+
+function formatCompactNumber(num) {
+  const rounded = round2(num);
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, '');
+}
+
+export function isCjkChar(ch) {
+  if (!ch) return false;
+  const code = ch.codePointAt(0);
+  return (
+    (code >= 0x4e00 && code <= 0x9fff) ||
+    (code >= 0x3400 && code <= 0x4dbf) ||
+    (code >= 0x3000 && code <= 0x303f) ||
+    (code >= 0xff00 && code <= 0xffef) ||
+    (code >= 0x3040 && code <= 0x30ff)
+  );
+}
+
+export function charDisplayWidth(ch) {
+  return isCjkChar(ch) ? 2 : 1;
+}
+
+export function lineDisplayWidth(text) {
+  let units = 0;
+  for (const ch of String(text || '')) {
+    units += charDisplayWidth(ch);
+  }
+  return units;
+}
+
+export function wrapLineToBudget(text, maxUnits = HUD_LIMITS.MAX_DISPLAY_UNITS) {
+  const cleaned = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!cleaned) return [];
+
+  const lines = [];
+  let current = '';
+  let currentUnits = 0;
+
+  for (const ch of cleaned) {
+    const w = charDisplayWidth(ch);
+    if (currentUnits + w > maxUnits) {
+      lines.push(current.trimEnd());
+      current = ch === ' ' ? '' : ch;
+      currentUnits = ch === ' ' ? 0 : w;
+    } else {
+      current += ch;
+      currentUnits += w;
+    }
+  }
+
+  if (current.trim()) {
+    lines.push(current.trimEnd());
+  }
+  return lines;
+}
+
+export function truncateLineToBudget(text, maxUnits = HUD_LIMITS.MAX_DISPLAY_UNITS) {
+  const raw = String(text || '').trim();
+  if (lineDisplayWidth(raw) <= maxUnits) {
+    return raw;
+  }
+  let out = '';
+  let units = 0;
+  for (const ch of raw) {
+    const w = charDisplayWidth(ch);
+    if (units + w > maxUnits - 2) {
+      return `${out.trimEnd()}..`;
+    }
+    out += ch;
+    units += w;
+  }
+  return out;
+}
+
+export function clampTtsSummary(text, lang = 'zh') {
+  const cleaned = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!cleaned) {
+    return lang === 'en' ? 'Done.' : '已完成。';
+  }
+  let cjkCount = 0;
+  for (const ch of cleaned) {
+    if (isCjkChar(ch)) cjkCount += 1;
+  }
+  if (cjkCount > cleaned.length * 0.3) {
+    if (cleaned.length <= HUD_LIMITS.MAX_ZH_TTS_CHARS) return cleaned;
+    return `${cleaned.slice(0, HUD_LIMITS.MAX_ZH_TTS_CHARS - 1).replace(/[，,、\s]+$/, '')}。`;
+  }
+  const words = cleaned.split(' ').filter(Boolean);
+  if (words.length <= HUD_LIMITS.MAX_EN_TTS_WORDS) return cleaned;
+  return `${words.slice(0, HUD_LIMITS.MAX_EN_TTS_WORDS).join(' ').replace(/[,;:]+$/, '')}.`;
+}
+
+export function estimateTtsSeconds(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return 0.8;
+  let cjkCount = 0;
+  for (const ch of raw) {
+    if (isCjkChar(ch)) cjkCount += 1;
+  }
+  if (cjkCount > raw.length * 0.3) {
+    return round2(Math.max(0.8, raw.length / 4.5));
+  }
+  const words = raw.split(/\s+/).filter(Boolean);
+  return round2(Math.max(0.8, words.length / 2.3));
+}
+
+export function formatHudFrame(rawLines, rawTts, lang = 'zh') {
+  const wrapped = [];
+  for (const raw of rawLines || []) {
+    if (!raw || !String(raw).trim()) continue;
+    const parts = wrapLineToBudget(String(raw), HUD_LIMITS.MAX_DISPLAY_UNITS);
+    for (const part of parts) {
+      wrapped.push(part);
+    }
+  }
+
+  let bounded = wrapped.length > 0 ? wrapped : ['GlanceMate 就绪'];
+  if (bounded.length > HUD_LIMITS.MAX_LINES) {
+    bounded = bounded.slice(0, HUD_LIMITS.MAX_LINES);
+  }
+
+  const finalLines = bounded.map((line) =>
+    truncateLineToBudget(line, HUD_LIMITS.MAX_DISPLAY_UNITS),
+  );
+  const ttsSummary = clampTtsSummary(rawTts, lang);
+
+  let maxDisplayUnits = 0;
+  for (const line of finalLines) {
+    const w = lineDisplayWidth(line);
+    if (w > maxDisplayUnits) maxDisplayUnits = w;
+  }
+
+  const estimatedTtsSeconds = estimateTtsSeconds(ttsSummary);
+  const withinHudBudget =
+    finalLines.length <= HUD_LIMITS.MAX_LINES &&
+    maxDisplayUnits <= HUD_LIMITS.MAX_DISPLAY_UNITS &&
+    estimatedTtsSeconds <= HUD_LIMITS.MAX_TTS_SECONDS;
+
+  return {
+    lines: finalLines,
+    ttsSummary,
+    metrics: {
+      lineCount: finalLines.length,
+      maxDisplayUnits,
+      estimatedTtsSeconds,
+      withinHudBudget,
+    },
+  };
+}
+
+function normalizeCurrency(token, amount = 0) {
+  const t = String(token || '').trim().toUpperCase();
+  if (t === 'JPY' || t === '日元' || t === '円' || t === 'YEN') return 'JPY';
+  if (t === 'EUR' || t === '欧元' || t === '€') return 'EUR';
+  if (t === 'USD' || t === '美元' || t === 'US$' || t === '$') return 'USD';
+  if (t === 'GBP' || t === '英镑' || t === '£') return 'GBP';
+  if (t === 'THB' || t === '泰铢' || t === '฿' || t === 'BAHT') return 'THB';
+  if (t === '¥' || t === '￥') return amount >= 200 ? 'JPY' : 'CNY';
+  return 'CNY';
+}
+
+function disambiguateYuanSymbol(text, symbolIndex, amount) {
+  const lineStart = text.lastIndexOf('\n', symbolIndex - 1) + 1;
+  const prefix = text.slice(lineStart, symbolIndex).replace(/\s+/g, '');
+
+  if (prefix.slice(-4).includes('日元') || prefix.endsWith('円')) return 'JPY';
+  if (CN_BILL_CONTEXT.some((mark) => prefix.includes(mark))) return 'CNY';
+  if (CN_DISH_CONTEXT.some((dish) => prefix.includes(dish))) return 'CNY';
+  if (JP_YEN_DISHES.some((dish) => prefix.includes(dish))) return 'JPY';
+
+  let i = symbolIndex - 1;
+  while (i >= 0 && (text[i] === ' ' || text[i] === '\t')) i -= 1;
+  if (i >= 0) {
+    const code = text.codePointAt(i);
+    if (code >= 0x4e00 && code <= 0x9fff) return 'CNY';
+  }
+  return amount >= 200 ? 'JPY' : 'CNY';
+}
+
+export function detectCurrencyAndAmount(text) {
+  const input = String(text || '');
+  const prefixMatch = input.match(
+    /(JPY|EUR|USD|GBP|THB|CNY|RMB|US\$|€|\$|£|฿|¥|￥)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)/i,
+  );
+  if (prefixMatch) {
+    const rawCur = prefixMatch[1];
+    const amount = Number.parseFloat(prefixMatch[2].replace(/,/g, ''));
+    if (rawCur === '¥' || rawCur === '￥') {
+      return {
+        currency: disambiguateYuanSymbol(input, prefixMatch.index || 0, amount),
+        amount,
+      };
+    }
+    return { currency: normalizeCurrency(rawCur, amount), amount };
+  }
+
+  const suffixMatch = input.match(
+    /([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*(JPY|EUR|USD|GBP|THB|CNY|RMB|日元|円|欧元|美元|英镑|泰铢|人民币|yen|baht)/i,
+  );
+  if (suffixMatch) {
+    const amount = Number.parseFloat(suffixMatch[1].replace(/,/g, ''));
+    return { currency: normalizeCurrency(suffixMatch[2], amount), amount };
+  }
+
+  return { currency: null, amount: null };
+}
+
+export function convertToCny(amount, currency) {
+  const rate = FX_TO_CNY[String(currency || 'CNY').toUpperCase()] ?? 1.0;
+  return round2(Number(amount) * rate);
+}
+
+export function detectAllergens(text, dietaryProfile = []) {
+  const lowered = String(text || '').toLowerCase();
+  const dehyphen = lowered.replace(/[-_]+/g, ' ');
+  const profileSet = new Set(
+    (dietaryProfile || []).map((p) => String(p).toLowerCase().trim()),
+  );
+  const hits = [];
+
+  for (const [key, rule] of Object.entries(ALLERGEN_RULES)) {
+    let matched = false;
+    for (const kw of rule.keywords) {
+      if (/[a-z]/.test(kw)) {
+        const re = new RegExp(`\\b${escapeRegExp(kw)}s?\\b`, 'i');
+        if (re.test(lowered) || (dehyphen !== lowered && re.test(dehyphen))) {
+          matched = true;
+          break;
+        }
+      } else if (lowered.includes(kw)) {
+        matched = true;
+        break;
+      }
+    }
+    if (matched) {
+      hits.push({
+        key,
+        zh: rule.zh,
+        en: rule.en,
+        inUserProfile: profileSet.has(key) || (profileSet.has('halal') && key === 'pork'),
+      });
+    }
+  }
+  return hits;
+}
+
+export function translateDishName(text) {
+  const lowered = String(text || '').toLowerCase();
+  for (const [enName, zhName] of Object.entries(DISH_TRANSLATIONS)) {
+    if (lowered.includes(enName)) return zhName;
+  }
+  return null;
+}
+
+export function auditReceipt(text, explicitSplitCount = null) {
+  const input = String(text || '');
+  const detected = detectCurrencyAndAmount(input);
+  const currency = detected.currency || 'USD';
+
+  let splitCount = explicitSplitCount;
+  if (splitCount == null) {
+    const mSplit = input.match(
+      /(?:split(?:\s+by|\s+between)?|divide\s+by)\s*(\d+)|(\d+)\s*(?:people|persons|ways|个人|人分|人AA|人)/i,
+    );
+    if (mSplit) {
+      const numStr = mSplit[1] || mSplit[2];
+      if (numStr) splitCount = Math.max(1, Number.parseInt(numStr, 10));
+    }
+  }
+  if (!splitCount || splitCount < 1) splitCount = 1;
+
+  let tax = 0;
+  let tip = 0;
+  let explicitTotal = null;
+  const items = [];
+
+  const rawLines = input.split(/[\n;]+/);
+  for (const rawLine of rawLines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    let mNum = line.match(/([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*$/);
+    if (!mNum) {
+      mNum = line.match(
+        /(?:JPY|EUR|USD|GBP|THB|CNY|RMB|€|\$|£|฿|¥|￥)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)/i,
+      );
+    }
+    if (!mNum) continue;
+
+    const val = Number.parseFloat(mNum[1].replace(/,/g, ''));
+    const lowerLine = line.toLowerCase();
+
+    if (/\btotal\b|合计|总计|实付/.test(lowerLine)) {
+      explicitTotal = val;
+    } else if (/\btax\b|\bvat\b|消费税|税费/.test(lowerLine)) {
+      tax += val;
+    } else if (/\btip\b|\bgratuity\b|\bservice\b|小费|服务费/.test(lowerLine)) {
+      tip += val;
+    } else if (/\bsubtotal\b|小计/.test(lowerLine)) {
+      continue;
+    } else {
+      const label = line
+        .replace(/(?:JPY|EUR|USD|GBP|THB|€|\$|£|฿|¥|￥)?\s*[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?\s*$/i, '')
+        .replace(/^[\s:-]+|[\s:-]+$/g, '');
+      items.push({ label: label || 'Item', amount: val });
+    }
+  }
+
+  const itemsSum = round2(items.reduce((acc, item) => acc + item.amount, 0));
+  const computedTotal =
+    items.length > 0 ? round2(itemsSum + tax + tip) : explicitTotal || 0;
+  const total = explicitTotal !== null ? explicitTotal : computedTotal;
+  const discrepancy =
+    explicitTotal !== null && items.length > 0
+      ? round2(explicitTotal - computedTotal)
+      : 0;
+
+  const perPersonOrig = round2(total / splitCount);
+  const totalCny = convertToCny(total, currency);
+  const perPersonCny = round2(totalCny / splitCount);
+
+  return {
+    currency,
+    itemCount: items.length,
+    itemsSum,
+    tax: round2(tax),
+    tip: round2(tip),
+    total: round2(total),
+    totalCny,
+    splitCount,
+    perPersonOrig,
+    perPersonCny,
+    discrepancy,
+  };
+}
+
+export function analyzeRoadSign(utterance = '', ocrText = '', lang = 'zh') {
+  const combined = `${utterance} ${ocrText}`.trim();
+  let matched = null;
+  for (const entry of SIGN_PATTERNS) {
+    if (entry.pattern.test(combined)) {
+      matched = entry;
+      break;
+    }
+  }
+
+  const gateMatch = combined.match(/gate\s*([a-z0-9]+)/i);
+  const exitMatch = combined.match(/exit\s*([a-z0-9]+)/i);
+  const platMatch = combined.match(/platform\s*(\d+)/i);
+
+  const info = matched || {
+    id: 'general_sign',
+    zhTitle: '路牌 / 方向标识速译',
+    enTitle: 'Sign & Route Brief',
+    zhSteps: '前方50米沿绿色主标识直行即可',
+    enSteps: 'Continue straight 50m on green sign.',
+    zhNote: '注意前方岔口指示牌',
+    enNote: 'Watch next junction directional sign.',
+  };
+
+  let targetTag = '';
+  if (gateMatch) targetTag = `Gate ${gateMatch[1].toUpperCase()}`;
+  else if (exitMatch && platMatch) targetTag = `Exit ${exitMatch[1].toUpperCase()} / P${platMatch[1]}`;
+  else if (exitMatch) targetTag = `Exit ${exitMatch[1].toUpperCase()}`;
+  else if (platMatch) targetTag = `Platform ${platMatch[1]}`;
+
+  const isRestricted = info.id === 'restricted_area';
+  const badge = isRestricted ? '[WARN]' : '[NAV]';
+  const severity = isRestricted ? 'warn' : 'info';
+
+  const rawLines =
+    lang === 'en'
+      ? [
+          `${badge} ${info.enTitle}`,
+          targetTag ? `Target: ${targetTag}` : info.enNote,
+          `Next: ${info.enSteps}`,
+          isRestricted ? 'Action: Detour left corridor' : 'Status: Clear route ahead',
+        ]
+      : [
+          `${badge} ${info.zhTitle}`,
+          targetTag ? `目标: ${targetTag}` : info.zhNote,
+          `下一步: ${info.zhSteps}`,
+          isRestricted ? '处置: 请勿入内，走左侧访客通道' : '状态: 路线清晰 | 抬头直视前行',
+        ];
+
+  const rawTts =
+    lang === 'en'
+      ? `${info.enTitle}. ${info.enSteps}`
+      : `${info.zhTitle}：${info.zhSteps}`;
+
+  return {
+    badge,
+    severity,
+    hud: formatHudFrame(rawLines, rawTts, lang),
+    details: {
+      signType: info.id,
+      targetTag: targetTag || null,
+      restricted: isRestricted,
+      nextStepZh: info.zhSteps,
+      nextStepEn: info.enSteps,
+    },
+  };
+}
+
+export function diagnoseTechError(utterance = '', ocrText = '', lang = 'zh') {
+  const combined = `${utterance} ${ocrText}`.trim();
+  const upper = combined.toUpperCase();
+
+  let hitCode = null;
+  for (const code of Object.keys(TECH_ERROR_DB)) {
+    if (upper.includes(code)) {
+      hitCode = code;
+      break;
+    }
+  }
+  if (!hitCode && /过热|温度过高|高温|thermal/i.test(combined)) {
+    hitCode = 'OVERHEAT';
+  }
+
+  const info = hitCode
+    ? TECH_ERROR_DB[hitCode]
+    : {
+        code: 'GENERAL',
+        severity: 'warn',
+        zhName: '设备故障快速排查',
+        enName: 'Hardware Diagnostic',
+        zhRisk: '未匹配具体故障码，先做基础排查',
+        enRisk: 'No exact code; run baseline check',
+        zhFix: '先查供电与网络上行，再重启模块',
+        enFix: 'Check power/uplink then restart.',
+      };
+
+  const badge = info.severity === 'error' ? '[ERR]' : '[WARN]';
+  const rawLines =
+    lang === 'en'
+      ? [
+          `${badge} ${info.enName}`,
+          `Risk: ${info.enRisk}`,
+          `Fix: ${info.enFix}`,
+          'DB: P0300 / E401 / E502 / OVERHEAT',
+        ]
+      : [
+          `${badge} ${info.zhName}`,
+          `风险: ${info.zhRisk}`,
+          `处置: ${info.zhFix}`,
+          '离线库: P0300/E401/E502/OVERHEAT',
+        ];
+
+  const rawTts =
+    lang === 'en'
+      ? `${info.enName}. ${info.enFix}`
+      : `${info.zhName}，建议：${info.zhFix}`;
+
+  return {
+    badge,
+    severity: info.severity,
+    hud: formatHudFrame(rawLines, rawTts, lang),
+    details: {
+      errorCode: info.code,
+      diagnostic: info,
+    },
+  };
+}
+
+export function analyzeMenuAndAllergens(
+  utterance = '',
+  ocrText = '',
+  dietaryProfile = [],
+  lang = 'zh',
+) {
+  const combined = `${utterance} ${ocrText}`.trim();
+  const detected = detectCurrencyAndAmount(combined);
+  const currency = detected.currency || 'JPY';
+  const amount = detected.amount != null ? detected.amount : 1500;
+  const cnyAmount = convertToCny(amount, currency);
+  const allergens = detectAllergens(combined, dietaryProfile);
+  const dishZh = translateDishName(combined);
+
+  const fxUnit = currency === 'JPY' || currency === 'THB' ? 100 : 1;
+  const fxSample = convertToCny(fxUnit, currency).toFixed(2);
+  const amountStr = formatCompactNumber(amount);
+  const hasAllergens = allergens.length > 0;
+  const badge = hasAllergens ? '[WARN]' : '[OK]';
+  const severity = hasAllergens ? 'warn' : 'ok';
+
+  let rawLines;
+  let rawTts;
+
+  if (lang === 'en') {
+    const title = dishZh ? `${dishZh} | ${currency} ${amountStr}` : `Menu ${currency} ${amountStr}`;
+    const priceLine = `FX: ${currency} ${amountStr} = CNY ${cnyAmount.toFixed(2)}`;
+    const tags = allergens.slice(0, 3).map((a) => a.en).join('/');
+    const warnLine = hasAllergens ? `[WARN] Contains: ${tags}` : '[OK] No top-5 allergens';
+    const rateLine = `Rate: ${fxUnit}${currency}=CNY ${fxSample} | Offline`;
+    rawLines = [title, priceLine, warnLine, rateLine];
+    rawTts = hasAllergens
+      ? `${amountStr} ${currency} is ${cnyAmount.toFixed(1)} CNY. Warning: ${tags}.`
+      : `${amountStr} ${currency} is ${cnyAmount.toFixed(1)} CNY. No common allergens.`;
+  } else {
+    const title = dishZh || '菜品速译与汇算';
+    const headline = `${title} | ${currency} ${amountStr} ≈ ¥${cnyAmount.toFixed(2)}`;
+    const tags = allergens.slice(0, 3).map((a) => a.zh).join('+');
+    const warnLine = hasAllergens ? `[WARN] 含${tags}` : '[OK] 未检出5大常见过敏原';
+    const rateLine = `汇率: ${fxUnit}${currency}=¥${fxSample} | 本地离线`;
+    const actionLine = hasAllergens
+      ? '建议: 确认配料或换无敏替代菜'
+      : '状态: 常见忌口安全 | 可放心点单';
+    rawLines = [headline, warnLine, rateLine, actionLine];
+    rawTts = hasAllergens
+      ? `${title}，${amountStr}${currency}约合人民币${cnyAmount.toFixed(1)}元，注意含${tags}。`
+      : `${title}，${amountStr}${currency}约合人民币${cnyAmount.toFixed(1)}元，未检出常见过敏原。`;
+  }
+
+  return {
+    badge,
+    severity,
+    hud: formatHudFrame(rawLines, rawTts, lang),
+    details: {
+      currency,
+      amount,
+      cnyAmount,
+      dishZh,
+      allergens,
+    },
+  };
+}
+
+export function analyzeReceiptSplit(
+  utterance = '',
+  ocrText = '',
+  splitCount = null,
+  lang = 'zh',
+) {
+  const combined = `${ocrText}\n${utterance}`.trim();
+  const audit = auditReceipt(combined, splitCount);
+  const hasDiff = Math.abs(audit.discrepancy) >= 0.01;
+  const badge = hasDiff ? '[WARN]' : '[OK]';
+  const severity = hasDiff ? 'warn' : 'ok';
+
+  const fxUnit = audit.currency === 'JPY' || audit.currency === 'THB' ? 100 : 1;
+  const fxSample = convertToCny(fxUnit, audit.currency).toFixed(2);
+
+  let rawLines;
+  let rawTts;
+
+  if (lang === 'en') {
+    rawLines = [
+      `Total: ${audit.currency} ${audit.total.toFixed(2)} (CNY ${audit.totalCny.toFixed(2)})`,
+      `${audit.splitCount}P AA: ${audit.currency} ${audit.perPersonOrig.toFixed(2)} (CNY ${audit.perPersonCny.toFixed(2)})`,
+      `Tax ${audit.tax.toFixed(2)} | Tip ${audit.tip.toFixed(2)}`,
+      hasDiff
+        ? `[WARN] Diff: ${audit.discrepancy.toFixed(2)} ${audit.currency}`
+        : `[OK] Audit matched | ${fxUnit}${audit.currency}=¥${fxSample}`,
+    ];
+    rawTts = `Total ${audit.total.toFixed(2)} ${audit.currency}, ${audit.totalCny.toFixed(1)} CNY. Split ${audit.splitCount} ways is ${audit.perPersonCny.toFixed(1)} CNY each.`;
+  } else {
+    rawLines = [
+      `账单合计: ${audit.currency} ${audit.total.toFixed(2)} ≈ ¥${audit.totalCny.toFixed(2)}`,
+      `${audit.splitCount}人AA: ${audit.currency}${audit.perPersonOrig.toFixed(2)}/人 (¥${audit.perPersonCny.toFixed(2)})`,
+      `税费 ${audit.tax.toFixed(2)} | 小费 ${audit.tip.toFixed(2)}`,
+      hasDiff
+        ? `[WARN] 核对差额: ${audit.discrepancy.toFixed(2)} ${audit.currency}`
+        : `[OK] 账目吻合 | ${fxUnit}${audit.currency}=¥${fxSample}`,
+    ];
+    rawTts = `账单总计${audit.total.toFixed(2)}${audit.currency}，约合${audit.totalCny.toFixed(1)}元，${audit.splitCount}人AA每人${audit.perPersonCny.toFixed(1)}元。`;
+  }
+
+  return {
+    badge,
+    severity,
+    hud: formatHudFrame(rawLines, rawTts, lang),
+    details: audit,
+  };
+}
+
+export function createBargeInState() {
+  return {
+    paused: false,
+    turnStatus: 'LIVE',
+    interruptedCount: 0,
+    lastAction: 'init',
+  };
+}
+
+export function applyBargeInAction(prevState, action = 'toggle') {
+  const base = prevState || createBargeInState();
+  const normalized = String(action || 'toggle').toLowerCase();
+
+  let nextPaused = base.paused;
+  let lastAction = normalized;
+
+  if (
+    normalized === 'pause' ||
+    normalized === 'barge_in' ||
+    normalized === 'interrupt'
+  ) {
+    nextPaused = true;
+    lastAction = 'barge_in';
+  } else if (normalized === 'resume' || normalized === 'continue') {
+    nextPaused = false;
+    lastAction = 'resume';
+  } else {
+    nextPaused = !base.paused;
+    lastAction = nextPaused ? 'barge_in' : 'resume';
+  }
+
+  return {
+    paused: nextPaused,
+    turnStatus: nextPaused ? 'PAUSED' : 'LIVE',
+    interruptedCount:
+      nextPaused && !base.paused
+        ? base.interruptedCount + 1
+        : base.interruptedCount,
+    lastAction,
+  };
+}
+
+export function detectLanguage(utterance = '', ocrText = '') {
+  const sample = String(utterance || '');
+  let cjkCount = 0;
+  for (const ch of sample) {
+    const code = ch.codePointAt(0);
+    if (code >= 0x4e00 && code <= 0x9fff) cjkCount += 1;
+  }
+  if (cjkCount >= 2) return 'zh';
+  if (cjkCount === 0 && ocrText) {
+    let ocrCjk = 0;
+    for (const ch of String(ocrText)) {
+      const code = ch.codePointAt(0);
+      if (code >= 0x4e00 && code <= 0x9fff) ocrCjk += 1;
+    }
+    if (ocrCjk > 4 && sample.trim().length < 6) return 'zh';
+  }
+  return sample.trim().length === 0 ? 'zh' : 'en';
+}
+
+export function classifyIntent(utterance = '', ocrText = '') {
+  const utt = String(utterance || '');
+  const combined = `${utt} ${ocrText || ''}`.trim();
+
+  if (/打断|插话|暂停播报|别说了|停一下|闭嘴|\bbarge[\s-]?in\b|\binterrupt\b|\bstop talking\b|\bpause\b/i.test(utt)) {
+    return 'barge_in_pause';
+  }
+  if (/恢复播报|继续播报|继续说|\bresume\b|\bcontinue\b/i.test(utt)) {
+    return 'barge_in_resume';
+  }
+
+  const scores = { menu: 0, receipt: 0, sign: 0, tech: 0 };
+
+  if (/\breceipt\b|\bbill\b|\binvoice\b|小票|账单|买单|结账|发票|明细/i.test(combined)) scores.receipt += 3.0;
+  if (/\bsplit\b|\bper person\b|\bdivide by\b|(?<![A-Za-z])AA(?![A-Za-z])|平摊|人均|几个人分|每人/i.test(combined)) scores.receipt += 4.0;
+  if (/\btip\b|\bgratuity\b|\btax\b|\bvat\b|小费|服务费|税费|消费税/i.test(combined)) scores.receipt += 2.2;
+
+  if (/\bmenu\b|\bdish\b|\bprice\b|\bhow much\b|菜单|点菜|点餐|多少钱|汇率|换算|折合人民币/i.test(combined)) scores.menu += 2.8;
+  if (/\ballerg|\bpeanut|\bshellfish|\bseafood|\bhalal|\bgluten|\bpork|\bdairy|过敏|花生|海鲜|贝类|虾|蟹|清真|麸质|猪肉|乳制品|忌口/i.test(combined)) scores.menu += 3.2;
+  if (/(JPY|EUR|USD|GBP|THB|日元|欧元|美元|英镑|泰铢|¥|￥|€|\$|£|฿)/i.test(combined)) scores.menu += 1.6;
+
+  if (/\bsign\b|\bexit\b|\bplatform\b|\bgate\b|\bsubway\b|\bmetro\b|\bairport\b|\btransfer\b|\bterminal\b|路牌|指示牌|站台|出口|登机口|地铁|换乘|机场|怎么走|往哪走|航站楼|禁止入内|staff only|no entry/i.test(combined)) scores.sign += 3.2;
+
+  if (/\berror\b|\bfault\b|\bwarning\b|\bobd\b|\boverheat\b|\bE\d{3,4}\b|\bP0\d{3}\b|报错|错误码|故障|仪表盘|告警|怎么修|排查|过热/i.test(combined)) scores.tech += 3.6;
+
+  if (/(?<![A-Za-z])AA(?![A-Za-z])|平摊|每人/.test(utt)) {
+    scores.receipt += 4.0;
+  }
+
+  let bestMode = 'menu';
+  let bestScore = -1;
+  for (const mode of ['receipt', 'tech', 'sign', 'menu']) {
+    if (scores[mode] > bestScore) {
+      bestScore = scores[mode];
+      bestMode = mode;
+    }
+  }
+  return bestScore > 0 ? bestMode : 'menu';
+}
+
+export function buildPausedOverlay(baseResult, bargeInState, lang = 'zh') {
+  const savedHeadline =
+    (baseResult && baseResult.hud && baseResult.hud.lines && baseResult.hud.lines[0]) ||
+    '镜译通 GlanceMate';
+  const count = bargeInState ? bargeInState.interruptedCount : 1;
+
+  const rawLines =
+    lang === 'en'
+      ? [
+          '[PAUSED] Voice Barge-In Active',
+          `Held: ${savedHeadline}`,
+          `Interrupts: #${count} | Mic Standby`,
+          'Tap Enter / Resume to continue',
+        ]
+      : [
+          '[PAUSED] 语音播报已打断暂停',
+          `挂起: ${savedHeadline}`,
+          `打断次数: #${count} | 端侧静默待命`,
+          '单击确认恢复播报 / 滑动切场景',
+        ];
+
+  const rawTts =
+    lang === 'en' ? 'Playback paused. Listening now.' : '已打断播报，等待指令。';
+
+  return {
+    ...baseResult,
+    badge: '[PAUSED]',
+    severity: 'paused',
+    paused: true,
+    bargeIn: bargeInState,
+    hud: formatHudFrame(rawLines, rawTts, lang),
+  };
+}
+
+export function evaluateQuery(params = {}) {
+  const t0 = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+  const utterance = String(params.utterance || '');
+  const ocrText = String(params.ocrText || params.ocr_text || '');
+  const dietaryProfile = Array.isArray(params.dietaryProfile) ? params.dietaryProfile : [];
+  const splitCount = params.splitCount != null ? params.splitCount : null;
+  const lang = params.lang || detectLanguage(utterance, ocrText);
+
+  let bargeInState = params.bargeIn || createBargeInState();
+  let mode = params.mode || null;
+
+  const detectedIntent = classifyIntent(utterance, ocrText);
+  if (detectedIntent === 'barge_in_pause') {
+    bargeInState = applyBargeInAction(bargeInState, 'barge_in');
+    if (!mode) mode = 'menu';
+  } else if (detectedIntent === 'barge_in_resume') {
+    bargeInState = applyBargeInAction(bargeInState, 'resume');
+    if (!mode) mode = 'menu';
+  } else if (!mode) {
+    mode = detectedIntent;
+  }
+
+  const modeDef =
+    MODE_DEFINITIONS.find((m) => m.id === mode) || MODE_DEFINITIONS[0];
+
+  let result;
+  if (modeDef.id === 'receipt') {
+    result = analyzeReceiptSplit(utterance, ocrText, splitCount, lang);
+  } else if (modeDef.id === 'sign') {
+    result = analyzeRoadSign(utterance, ocrText, lang);
+  } else if (modeDef.id === 'tech') {
+    result = diagnoseTechError(utterance, ocrText, lang);
+  } else {
+    result = analyzeMenuAndAllergens(utterance, ocrText, dietaryProfile, lang);
+  }
+
+  const t1 = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+  const latencyMs = round2(Math.max(0.1, t1 - t0));
+
+  const assembled = {
+    mode: modeDef.id,
+    modeIndex: modeDef.index,
+    modeLabel: modeDef.titleZh,
+    modeCode: modeDef.codeLabel,
+    language: lang,
+    badge: result.badge,
+    severity: result.severity,
+    paused: Boolean(bargeInState.paused),
+    bargeIn: bargeInState,
+    hud: result.hud,
+    details: result.details,
+    latencyMs,
+  };
+
+  if (bargeInState.paused) {
+    return buildPausedOverlay(assembled, bargeInState, lang);
+  }
+  return assembled;
+}
+
+export function evaluatePreset(modeIndex = 0, sampleIndex = 0, bargeInState = null) {
+  const safeModeIdx = ((modeIndex % MODE_DEFINITIONS.length) + MODE_DEFINITIONS.length) % MODE_DEFINITIONS.length;
+  const modeDef = MODE_DEFINITIONS[safeModeIdx];
+  const samples = modeDef.samples;
+  const safeSampleIdx = ((sampleIndex % samples.length) + samples.length) % samples.length;
+  const sample = samples[safeSampleIdx];
+
+  const evaluated = evaluateQuery({
+    mode: modeDef.id,
+    utterance: sample.utterance,
+    ocrText: sample.ocrText,
+    dietaryProfile: sample.dietaryProfile || [],
+    splitCount: sample.splitCount != null ? sample.splitCount : null,
+    lang: 'zh',
+    bargeIn: bargeInState || createBargeInState(),
+  });
+
+  return {
+    ...evaluated,
+    sampleIndex: safeSampleIdx,
+    sampleCount: samples.length,
+    sampleLabel: sample.label,
+  };
+}

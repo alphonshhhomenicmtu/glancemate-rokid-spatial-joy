@@ -1,8 +1,11 @@
 {
-  "appId": "glancemate-rokid-aiui",
-  "name": "GlanceMate 镜译通",
-  "version": "1.0.0",
   "pages": [
     "pages/index/index"
-  ]
+  ],
+  "window": {
+    "navigationBarTitleText": "镜译通 GlanceMate",
+    "viewport": {
+      "width": "device-width"
+    }
+  }
 }

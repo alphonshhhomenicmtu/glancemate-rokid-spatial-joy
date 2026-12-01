@@ -1,6 +1,9 @@
 {
   "name": "glancemate-rokid-aiui",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "private": true,
-  "description": "GlanceMate AIUI agent. Menu translate, receipt split, allergen alert."
+  "description": "镜译通 GlanceMate — On-device Rokid AR monochrome-green HUD agent for menu FX & allergen guard, receipt AA split, road-sign guidance, and hardware/OBD-II error diagnostics.",
+  "main": "app.js",
+  "type": "module",
+  "dependencies": {}
 }

@@ -1,42 +1,744 @@
-<!-- Rokid AIUI Studio Monochrome Green Waveguide Page -->
-<template>
-  <view class="hud-container">
-    <text class="hud-line" for="{{lines}}">{{$item}}</text>
-  </view>
-</template>
-
-<script>
-export default {
-  data: {
-    lines: ["GlanceMate Ready", "请说：翻译菜单 / AA算账 / 路牌"]
-  },
-  async onVoiceQuery(utterance, ocrText) {
-    const app = getApp();
-    const res = await fetch(app.globalData.skillEndpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        utterance: utterance,
-        ocr_text: ocrText || null,
-        session_id: "rokid-glasses-live"
-      })
-    });
-    const json = await res.json();
-    if (json && json.hud && json.hud.lines) {
-      this.lines = json.hud.lines;
+<script def>
+{
+  "navigationBarTitleText": "镜译通 GlanceMate",
+  "description": "镜译通 GlanceMate 纯端侧单绿 AR HUD 智能体：支持菜单速译与汇率换算及5大过敏原拦截、小票税费小费与AA算账、路牌下一步指引、OBD-II与硬件错误码排查及语音打断暂停恢复。",
+  "schema": {
+    "data": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["menu", "receipt", "sign", "tech"],
+          "description": "场景模式：menu(菜单汇算与忌口)、receipt(小票AA)、sign(路牌指引)、tech(故障排查)。"
+        },
+        "utterance": {
+          "type": "string",
+          "description": "用户语音指令，如翻译菜单、4人AA、T2登机口怎么走、P0300报错或打断播报。"
+        },
+        "ocrText": {
+          "type": "string",
+          "description": "眼镜识别到的菜单、小票、路牌或仪表盘错误码文本。"
+        },
+        "splitCount": {
+          "type": "integer",
+          "description": "小票AA人数（可选）。"
+        }
+      }
     }
   }
+}
+</script>
+
+<script setup>
+import {
+  MODE_DEFINITIONS,
+  createBargeInState,
+  applyBargeInAction,
+  evaluatePreset,
+  evaluateQuery,
+} from '../../utils/engine.js';
+
+function buildTabs(activeIndex) {
+  return MODE_DEFINITIONS.map((def) => {
+    const isActive = def.index === activeIndex;
+    return {
+      id: def.id,
+      index: def.index,
+      label: def.shortLabel,
+      cls: isActive ? 'mode-tab mode-tab-active' : 'mode-tab',
+      textCls: isActive ? 'mode-tab-text mode-tab-text-active' : 'mode-tab-text',
+    };
+  });
+}
+
+function buildHudLineItems(lines, severity) {
+  return (lines || []).slice(0, 4).map((text, idx) => {
+    let textCls = 'hud-line-body';
+    if (idx === 0) {
+      textCls = 'hud-line-primary';
+    } else if (
+      text.indexOf('[WARN]') === 0 ||
+      text.indexOf('[ERR]') === 0 ||
+      text.indexOf('[PAUSED]') === 0
+    ) {
+      textCls = 'hud-line-alert';
+    } else if (idx === 3) {
+      textCls = 'hud-line-meta';
+    }
+    if (severity === 'paused' && idx === 0) {
+      textCls = 'hud-line-alert';
+    }
+    return {
+      id: `line-${idx}`,
+      text,
+      textCls,
+    };
+  });
+}
+
+function resolvePanelClass(severity) {
+  if (severity === 'error' || severity === 'warn' || severity === 'paused') {
+    return 'hud-panel hud-panel-alert';
+  }
+  return 'hud-panel';
+}
+
+function buildViewState(result, modeIndex, sampleIndex, sampleCount, sampleLabel, bargeIn) {
+  const paused = Boolean(bargeIn && bargeIn.paused);
+  const metrics = (result && result.hud && result.hud.metrics) || {
+    lineCount: 0,
+    maxDisplayUnits: 0,
+  };
+  const latency = result && typeof result.latencyMs === 'number' ? result.latencyMs : 0.2;
+
+  return {
+    modeIndex,
+    sampleIndex,
+    sampleCount,
+    sampleLabel,
+    modeCode: result.modeCode || '01/04 MENU',
+    sampleCounter: `${sampleIndex + 1}/${sampleCount}`,
+    badge: result.badge || '[OK]',
+    severity: result.severity || 'ok',
+    paused,
+    statusLabel: paused ? 'PAUSED' : 'LIVE',
+    statusDotCls: paused ? 'status-dot status-dot-paused' : 'status-dot status-dot-live',
+    panelCls: resolvePanelClass(result.severity),
+    bargeBtnLabel: paused ? '[RESUME] 恢复播报' : '[BARGE-IN] 打断暂停',
+    bargeBtnCls: paused ? 'ctrl-btn ctrl-btn-active' : 'ctrl-btn',
+    bargeBtnTextCls: paused ? 'ctrl-btn-text ctrl-btn-text-active' : 'ctrl-btn-text',
+    tabs: buildTabs(modeIndex),
+    hudLines: buildHudLineItems(result.hud ? result.hud.lines : [], result.severity),
+    footerMeta: `${metrics.lineCount}L/${metrics.maxDisplayUnits}U | ${latency}ms | ${sampleLabel}`,
+  };
+}
+
+const INITIAL_BARGE_IN = createBargeInState();
+const INITIAL_RESULT = evaluatePreset(0, 0, INITIAL_BARGE_IN);
+const INITIAL_VIEW = buildViewState(
+  INITIAL_RESULT,
+  0,
+  INITIAL_RESULT.sampleIndex,
+  INITIAL_RESULT.sampleCount,
+  INITIAL_RESULT.sampleLabel,
+  INITIAL_BARGE_IN,
+);
+
+export default {
+  data: {
+    ...INITIAL_VIEW,
+    ready: false,
+    hintText: '前滑/后滑切模式 · 单击打断暂停',
+  },
+
+  _bargeIn: createBargeInState(),
+  _customQuery: null,
+  _lastEnterAt: 0,
+  _lastHookAt: 0,
+
+  onLoad(query) {
+    this._bargeIn = createBargeInState();
+    this._customQuery = null;
+
+    const input = query && typeof query === 'object' ? query : {};
+    const utterance = typeof input.utterance === 'string' ? input.utterance.trim() : '';
+    const ocrText =
+      typeof input.ocrText === 'string'
+        ? input.ocrText.trim()
+        : typeof input.ocr_text === 'string'
+          ? input.ocr_text.trim()
+          : '';
+    const rawSplit = input.splitCount != null ? Number.parseInt(String(input.splitCount), 10) : null;
+    const splitCount = Number.isFinite(rawSplit) && rawSplit > 0 ? rawSplit : null;
+
+    let result;
+    let modeIndex = 0;
+    let sampleIndex = 0;
+    let sampleCount = MODE_DEFINITIONS[0].samples.length;
+    let sampleLabel = MODE_DEFINITIONS[0].samples[0].label;
+
+    if (utterance || ocrText) {
+      this._customQuery = {
+        mode: typeof input.mode === 'string' ? input.mode : null,
+        utterance,
+        ocrText,
+        splitCount,
+      };
+      result = evaluateQuery({
+        ...this._customQuery,
+        bargeIn: this._bargeIn,
+      });
+      this._bargeIn = result.bargeIn || this._bargeIn;
+      modeIndex = result.modeIndex || 0;
+      sampleCount = 1;
+      sampleLabel = '实时端侧解析';
+    } else {
+      if (typeof input.mode === 'string') {
+        const found = MODE_DEFINITIONS.find((m) => m.id === input.mode.toLowerCase());
+        if (found) modeIndex = found.index;
+      }
+      result = evaluatePreset(modeIndex, 0, this._bargeIn);
+      sampleIndex = result.sampleIndex;
+      sampleCount = result.sampleCount;
+      sampleLabel = result.sampleLabel;
+    }
+
+    const patch = buildViewState(
+      result,
+      modeIndex,
+      sampleIndex,
+      sampleCount,
+      sampleLabel,
+      this._bargeIn,
+    );
+    this.setData(patch);
+    console.log(
+      `[GlanceMate] Page onLoad: mode=${result.mode} lines=${result.hud.metrics.lineCount} latency=${result.latencyMs}ms`,
+    );
+  },
+
+  onShow() {
+    console.log('[GlanceMate] Page onShow');
+  },
+
+  onReady() {
+    this.setData({ ready: true });
+    console.log('[GlanceMate] Page onReady: first frame presented');
+  },
+
+  onHide() {
+    console.log('[GlanceMate] Page onHide');
+  },
+
+  onUnload() {
+    this._customQuery = null;
+    console.log('[GlanceMate] Page onUnload');
+  },
+
+  renderCurrent(modeIndex, sampleIndex) {
+    let result;
+    let nextSampleIndex = sampleIndex;
+    let sampleCount;
+    let sampleLabel;
+
+    if (this._customQuery) {
+      result = evaluateQuery({
+        ...this._customQuery,
+        bargeIn: this._bargeIn,
+      });
+      nextSampleIndex = 0;
+      sampleCount = 1;
+      sampleLabel = '实时端侧解析';
+    } else {
+      result = evaluatePreset(modeIndex, sampleIndex, this._bargeIn);
+      nextSampleIndex = result.sampleIndex;
+      sampleCount = result.sampleCount;
+      sampleLabel = result.sampleLabel;
+    }
+
+    const patch = buildViewState(
+      result,
+      result.modeIndex,
+      nextSampleIndex,
+      sampleCount,
+      sampleLabel,
+      this._bargeIn,
+    );
+    this.setData(patch);
+    console.log(
+      `[GlanceMate] HUD update: mode=${result.mode} sample=${nextSampleIndex + 1}/${sampleCount} paused=${this._bargeIn.paused}`,
+    );
+  },
+
+  switchToMode(nextIndex) {
+    const count = MODE_DEFINITIONS.length;
+    const normalized = ((nextIndex % count) + count) % count;
+    this._customQuery = null;
+    if (this._bargeIn && this._bargeIn.paused) {
+      this._bargeIn = applyBargeInAction(this._bargeIn, 'resume');
+    }
+    this.renderCurrent(normalized, 0);
+  },
+
+  selectMode(event) {
+    const rawIdx =
+      event && event.currentTarget && event.currentTarget.dataset
+        ? event.currentTarget.dataset.index
+        : event && event.target && event.target.dataset
+          ? event.target.dataset.index
+          : 0;
+    const parsed = Number.parseInt(String(rawIdx), 10);
+    this.switchToMode(Number.isFinite(parsed) ? parsed : 0);
+  },
+
+  prevMode() {
+    this.switchToMode((this.data.modeIndex || 0) - 1);
+  },
+
+  nextMode() {
+    this.switchToMode((this.data.modeIndex || 0) + 1);
+  },
+
+  nextSample() {
+    this._customQuery = null;
+    if (this._bargeIn && this._bargeIn.paused) {
+      this._bargeIn = applyBargeInAction(this._bargeIn, 'resume');
+    }
+    const modeIdx = this.data.modeIndex || 0;
+    const samples = MODE_DEFINITIONS[modeIdx].samples;
+    const nextIdx = ((this.data.sampleIndex || 0) + 1) % samples.length;
+    this.renderCurrent(modeIdx, nextIdx);
+  },
+
+  toggleBargeIn() {
+    this._bargeIn = applyBargeInAction(this._bargeIn, 'toggle');
+    this.renderCurrent(this.data.modeIndex || 0, this.data.sampleIndex || 0);
+  },
+
+  resumeBargeIn() {
+    this._bargeIn = applyBargeInAction(this._bargeIn, 'resume');
+    this.renderCurrent(this.data.modeIndex || 0, this.data.sampleIndex || 0);
+  },
+
+  onKeyDown(event) {
+    const code = event && event.code ? event.code : '';
+    console.log('[GlanceMate] onKeyDown:', code);
+    if (code === 'GlobalHook') {
+      const now = Date.now();
+      if (now - this._lastHookAt >= 250) {
+        this._lastHookAt = now;
+        this.toggleBargeIn();
+      }
+    }
+  },
+
+  onKeyUp(event) {
+    const code = event && event.code ? event.code : '';
+    console.log('[GlanceMate] onKeyUp:', code);
+
+    if (code === 'ArrowDown') {
+      if (event && typeof event.preventDefault === 'function') {
+        event.preventDefault();
+      }
+      this.nextMode();
+      return;
+    }
+
+    if (code === 'ArrowUp') {
+      if (event && typeof event.preventDefault === 'function') {
+        event.preventDefault();
+      }
+      this.prevMode();
+      return;
+    }
+
+    if (code === 'Enter') {
+      if (event && typeof event.preventDefault === 'function') {
+        event.preventDefault();
+      }
+      const now = Date.now();
+      if (now - this._lastEnterAt >= 150) {
+        this._lastEnterAt = now;
+        this.toggleBargeIn();
+      }
+      return;
+    }
+
+    if (code === 'Backspace' && this.data.paused) {
+      if (event && typeof event.preventDefault === 'function') {
+        event.preventDefault();
+      }
+      this.resumeBargeIn();
+    }
+  },
+
+  onVoiceWakeup(event) {
+    const kw = event && event.keyword ? String(event.keyword) : 'wakeup';
+    console.log('[GlanceMate] onVoiceWakeup:', kw);
+    if (!this._bargeIn.paused) {
+      this._bargeIn = applyBargeInAction(this._bargeIn, 'barge_in');
+      this.renderCurrent(this.data.modeIndex || 0, this.data.sampleIndex || 0);
+    }
+  },
 };
 </script>
 
+<page>
+  <view class="hud-page">
+    <view class="top-bar">
+      <view class="brand-group">
+        <text class="brand-title">GLANCEMATE 镜译通</text>
+        <text class="brand-tag">ON-DEVICE</text>
+      </view>
+      <view class="status-group">
+        <view class="{{statusDotCls}}"></view>
+        <text class="status-label">{{statusLabel}}</text>
+      </view>
+    </view>
+
+    <view class="mode-strip">
+      <view
+        class="{{item.cls}}"
+        ink:for="{{tabs}}"
+        ink:key="id"
+        data-index="{{item.index}}"
+        bindtap="selectMode"
+      >
+        <text class="{{item.textCls}}">{{item.label}}</text>
+      </view>
+    </view>
+
+    <view class="{{panelCls}}">
+      <view class="panel-head">
+        <text class="panel-code">{{modeCode}}</text>
+        <text class="panel-badge">{{badge}} {{sampleCounter}}</text>
+      </view>
+
+      <view class="panel-divider"></view>
+
+      <view class="hud-lines">
+        <text
+          class="{{item.textCls}}"
+          ink:for="{{hudLines}}"
+          ink:key="id"
+        >{{item.text}}</text>
+      </view>
+    </view>
+
+    <view class="controls-row">
+      <view class="ctrl-btn" bindtap="nextSample">
+        <text class="ctrl-btn-text">[SAMPLE] 切换样本</text>
+      </view>
+      <view class="{{bargeBtnCls}}" bindtap="toggleBargeIn">
+        <text class="{{bargeBtnTextCls}}">{{bargeBtnLabel}}</text>
+      </view>
+    </view>
+
+    <view class="footer-bar">
+      <text class="footer-hint">{{hintText}}</text>
+      <text class="footer-meta">{{footerMeta}}</text>
+    </view>
+  </view>
+</page>
+
 <style>
-.hud-container {
+.hud-page {
+  --gm-primary: #40ff5e;
+  --gm-primary-72: rgba(64, 255, 94, 0.72);
+  --gm-primary-48: rgba(64, 255, 94, 0.48);
+  --gm-primary-24: rgba(64, 255, 94, 0.24);
+  --gm-primary-12: rgba(64, 255, 94, 0.12);
+  --gm-primary-06: rgba(64, 255, 94, 0.06);
+  --gm-bg: #000000;
+
+  display: flex;
   flex-direction: column;
-  padding: 12px;
+  width: 100%;
+  height: 100vh;
+  padding: 12px 16px;
+  box-sizing: border-box;
+  background-color: var(--gm-bg, #000000);
+  color: var(--gm-primary-72, rgba(64, 255, 94, 0.72));
+  gap: 8px;
+  overflow: hidden;
 }
-.hud-line {
-  color: #00ff88;
-  font-size: 24px;
-  lines: 1;
+
+.top-bar {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  height: 22px;
+}
+
+.brand-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-title {
+  font-family: sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--gm-primary, #40ff5e);
+}
+
+.brand-tag {
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 14px;
+  color: var(--gm-primary-48, rgba(64, 255, 94, 0.48));
+  border: 1px solid rgba(64, 255, 94, 0.24);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.status-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+
+.status-dot-live {
+  background-color: #40ff5e;
+  border: 1px solid #40ff5e;
+}
+
+.status-dot-paused {
+  background-color: #000000;
+  border: 1px solid #40ff5e;
+}
+
+.status-label {
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  color: var(--gm-primary, #40ff5e);
+}
+
+.mode-strip {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  gap: 8px;
+}
+
+.mode-tab {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  flex: 1 1 0;
+  height: 30px;
+  border: 1px solid rgba(64, 255, 94, 0.24);
+  border-radius: 4px;
+  background-color: #000000;
+  box-sizing: border-box;
+  padding: 0 4px;
+}
+
+.mode-tab-active {
+  border: 2px solid #40ff5e;
+  background-color: rgba(64, 255, 94, 0.12);
+}
+
+.mode-tab-text {
+  font-family: sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--gm-primary-48, rgba(64, 255, 94, 0.48));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mode-tab-text-active {
+  color: var(--gm-primary, #40ff5e);
+}
+
+.hud-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: 1 1 0;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  border: 1px solid rgba(64, 255, 94, 0.48);
+  border-radius: 6px;
+  background-color: #000000;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.hud-panel-alert {
+  border-width: 1px;
+  border-style: dashed;
+  border-color: rgba(64, 255, 94, 0.72);
+  background-color: rgba(64, 255, 94, 0.06);
+}
+
+.panel-head {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  height: 18px;
+}
+
+.panel-code {
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--gm-primary-48, rgba(64, 255, 94, 0.48));
+}
+
+.panel-badge {
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--gm-primary, #40ff5e);
+}
+
+.panel-divider {
+  width: 100%;
+  height: 1px;
+  background-color: rgba(64, 255, 94, 0.24);
+}
+
+.hud-lines {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.hud-line-primary {
+  width: 100%;
+  font-family: sans-serif;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--gm-primary, #40ff5e);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-line-body {
+  width: 100%;
+  font-family: sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--gm-primary-72, rgba(64, 255, 94, 0.72));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-line-alert {
+  width: 100%;
+  font-family: sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--gm-primary, #40ff5e);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-line-meta {
+  width: 100%;
+  font-family: monospace;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--gm-primary-48, rgba(64, 255, 94, 0.48));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.controls-row {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  gap: 8px;
+}
+
+.ctrl-btn {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  flex: 1 1 0;
+  height: 32px;
+  border: 1px solid rgba(64, 255, 94, 0.48);
+  border-radius: 4px;
+  background-color: #000000;
+  box-sizing: border-box;
+  padding: 0 8px;
+}
+
+.ctrl-btn:active {
+  background-color: rgba(64, 255, 94, 0.12);
+  border-color: #40ff5e;
+}
+
+.ctrl-btn:focus {
+  border-width: 2px;
+  border-color: #40ff5e;
+}
+
+.ctrl-btn-active {
+  border: 2px solid #40ff5e;
+  background-color: rgba(64, 255, 94, 0.12);
+}
+
+.ctrl-btn-text {
+  font-family: sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--gm-primary-72, rgba(64, 255, 94, 0.72));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ctrl-btn-text-active {
+  color: var(--gm-primary, #40ff5e);
+}
+
+.footer-bar {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  height: 16px;
+  gap: 8px;
+}
+
+.footer-hint {
+  font-family: sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 14px;
+  color: var(--gm-primary-48, rgba(64, 255, 94, 0.48));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.footer-meta {
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 14px;
+  color: var(--gm-primary-48, rgba(64, 255, 94, 0.48));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

@@ -1,11 +1,20 @@
-// Rokid AIUI Studio Entry (WinterCG Fetch Compatible)
-const SKILL_ENDPOINT = "https://glancemate-skill-noagb3tzza-uc.a.run.app/api/aiui/skill";
-
-App({
+export default {
   onLaunch() {
-    console.log("GlanceMate AIUI Agent launched");
+    console.log('[GlanceMate] App onLaunch: AIUI 1.3.0 on-device HUD engine ready');
+  },
+  onShow() {
+    console.log('[GlanceMate] App onShow');
+  },
+  onHide() {
+    console.log('[GlanceMate] App onHide');
+  },
+  onError(message) {
+    console.error('[GlanceMate] App onError:', message);
   },
   globalData: {
-    skillEndpoint: SKILL_ENDPOINT
-  }
-});
+    appName: '镜译通 GlanceMate',
+    version: '1.0.3',
+    engineMode: 'on-device-deterministic',
+    defaultLocale: 'zh-CN',
+  },
+};

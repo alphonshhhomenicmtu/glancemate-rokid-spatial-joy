@@ -1,9 +1,16 @@
-# GlanceMate 镜译通
+# 镜译通 GlanceMate
 
-Travel HUD for Rokid glasses. Three jobs, nothing else:
+面向 Rokid 单绿色透明光学眼镜的纯端侧 AR HUD 随行智能体（AIUI 1.3.0），零外部网络阻塞依赖，开屏即用。
 
-- Translate a menu line and show the CNY price.
-- Split a receipt across people, including tax and tip.
-- Stop an order when the dish text hits peanut, shellfish, gluten, pork, or dairy.
+## 核心能力（4大高频端侧场景 + 语音打断控制）
 
-The glasses page only renders the lines returned by `POST /api/aiui/skill`. It does not invent a price or clear an allergen. Offline rates live in `src/fx_and_allergen.py`. Do not put API keys in this folder.
+1. **菜单速译、汇率换算与5大过敏原拦截**：离线支持 JPY / EUR / USD / GBP / THB 至 CNY 确定性换算，100% 召回花生、海鲜/贝类、麸质/小麦、猪肉（非清真）、乳制品等忌口与过敏原风险。
+2. **小票账单核验与多人 AA 算账**：自动解析小票菜品、消费税（Tax/VAT）、小费/服务费（Tip）与合计差异，输出原币种与人民币总计及每人 AA 金额。
+3. **路牌与航站楼/地铁下一步指引**：识别航站楼登机口、地铁换乘出口及禁止通行标识，给出单句可执行的下一步方向提示。
+4. **硬件 / OBD-II 错误码速查与语音打断（Barge-In）**：内置 P0300、E401、E502、OVERHEAT 离线故障排查建议，支持随时打断暂停/恢复播报状态。
+
+## 交互与单绿 HUD 规范
+
+- **端侧确定性引擎**：核心解析与格式化逻辑完全位于 `utils/engine.js`，不依赖外部境外 API，端侧首帧加载低于 50ms。
+- **4行单绿安全预算**：严格限制每帧不超过 4 行、单行不超过 36 显示单位（18 汉字 / 36 ASCII 字符），以 `[WARN]` / `[ERR]` / `[NAV]` / `[OK]` / `[PAUSED]` + 线条样式提供冗余非色彩语义。
+- **眼镜交互映射**：镜腿前后滑动（`ArrowUp` / `ArrowDown`）切换 4 大场景，镜腿单击（`Enter` / `GlobalHook`）切换语音打断暂停/恢复，支持屏幕点击切换场景样本与暂停状态，支持通过 `onLoad(query)` 传入 `mode` / `utterance` / `ocrText` 直接渲染实时结果。

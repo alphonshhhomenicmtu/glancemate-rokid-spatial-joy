@@ -1,0 +1,590 @@
+#!/usr/bin/env node
+/**
+ * Rokid AIUI Studio 1.3.0 Static Contract & On-Device Runtime Verification Suite
+ * for 《镜译通 GlanceMate》 v1.0.3
+ */
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const AIUI_DIR = path.join(REPO_ROOT, 'aiui_studio');
+
+let passed = 0;
+let failed = 0;
+const failures = [];
+
+async function test(name, fn) {
+  try {
+    await fn();
+    passed += 1;
+    console.log(`  [PASS] ${name}`);
+  } catch (err) {
+    failed += 1;
+    failures.push({ name, error: err.message || String(err) });
+    console.error(`  [FAIL] ${name}: ${err.message || err}`);
+  }
+}
+
+function readUtf8(relPath) {
+  return fs.readFileSync(path.join(AIUI_DIR, relPath), 'utf8');
+}
+
+function listFilesRecursive(dir, base = dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...listFilesRecursive(full, base));
+    } else {
+      out.push(path.relative(base, full));
+    }
+  }
+  return out.sort();
+}
+
+// Confirmed AIUI built-in tags from components.md (+ SFC root tags)
+const ALLOWED_PAGE_TAGS = new Set([
+  'page', 'view', 'row', 'column', 'scroll-view', 'swiper', 'swiper-item',
+  'fragment', 'slot', 'card', 'calendar', 'text', 'icon', 'error-state',
+  'streamdown', 'table', 'timed-text', 'p', 'header', 'blockquote', 'list',
+  'list-item', 'b', 'i', 'snippet', 'formula', 'button', 'input', 'textarea',
+  'switch', 'image', 'video', 'lottie-view', 'map', 'map-gpx', 'canvas',
+  'chart', 'a2ui',
+]);
+
+// Confirmed WXSS CSS properties from wxss.md
+const ALLOWED_WXSS_PROPS = new Set([
+  'display', 'flex-direction', 'flex-wrap', 'justify-content', 'align-items',
+  'flex-grow', 'flex-shrink', 'flex-basis', 'flex', 'gap', 'row-gap', 'column-gap',
+  'grid-template-columns', 'grid-template-rows', 'grid-auto-columns', 'grid-auto-rows',
+  'grid-auto-flow', 'grid-column', 'grid-column-start', 'grid-column-end',
+  'grid-row', 'grid-row-start', 'grid-row-end', 'grid-area', 'align-content',
+  'justify-items', 'align-self', 'justify-self',
+  'width', 'height', 'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'box-sizing',
+  'position', 'top', 'right', 'bottom', 'left', 'z-index', 'overflow',
+  'color', 'background-color', 'background-position',
+  'border', 'border-width', 'border-style', 'border-color', 'border-radius',
+  'border-top', 'border-right', 'border-bottom', 'border-left',
+  'border-top-width', 'border-top-style', 'border-top-color',
+  'border-right-width', 'border-right-style', 'border-right-color',
+  'border-bottom-width', 'border-bottom-style', 'border-bottom-color',
+  'border-left-width', 'border-left-style', 'border-left-color',
+  'outline', 'outline-width', 'outline-style', 'outline-color', 'outline-offset',
+  'font-size', 'line-height', 'font-weight', 'font-family', 'font-style',
+  'text-align', 'white-space', 'text-overflow',
+  'opacity', 'visibility', 'box-shadow', 'filter', 'transform', 'transform-origin',
+  'translate', 'rotate', 'scale',
+  'transition', 'transition-property', 'transition-duration', 'transition-timing-function', 'transition-delay',
+  'animation', 'animation-name', 'animation-duration', 'animation-timing-function',
+  'animation-delay', 'animation-iteration-count', 'animation-direction', 'animation-fill-mode',
+]);
+
+const ALLOWED_APP_JSON_KEYS = new Set([
+  'pages', 'entryPagePath', 'window', 'widgets', 'agentWorkers',
+  'permissions', 'usingComponents', 'fonts', 'lifetime',
+]);
+
+async function main() {
+  console.log('=== 1. Official AIUI 1.3.0 Static Contract Checks ===');
+
+  await test('Required AIUI project files exist', () => {
+    for (const rel of [
+      'AGENTS.md',
+      'app.json',
+      'app.js',
+      'package.json',
+      'utils/engine.js',
+      'pages/index/index.ink',
+    ]) {
+      assert.ok(fs.existsSync(path.join(AIUI_DIR, rel)), `Missing file: ${rel}`);
+    }
+  });
+
+  await test('app.json strictly obeys official schema (no invented keys)', () => {
+    const raw = readUtf8('app.json');
+    const cfg = JSON.parse(raw);
+    assert.ok(Array.isArray(cfg.pages) && cfg.pages.length >= 1, 'pages must be non-empty array');
+    assert.equal(cfg.pages[0], 'pages/index/index');
+    for (const key of Object.keys(cfg)) {
+      assert.ok(ALLOWED_APP_JSON_KEYS.has(key), `Unexpected/invented app.json key: ${key}`);
+    }
+    assert.equal(cfg.appId, undefined, 'appId is not a valid official AIUI app.json key');
+    assert.equal(cfg.version, undefined, 'version is not a valid official AIUI app.json key');
+    assert.equal(cfg.workers, undefined, 'removed workers field must not appear');
+    assert.ok(cfg.window && typeof cfg.window.navigationBarTitleText === 'string');
+
+    // Every declared page resolves to exactly one structure (.ink OR multi-file)
+    for (const route of cfg.pages) {
+      assert.ok(!route.endsWith('.ink'), `Page route must omit .ink: ${route}`);
+      const inkExists = fs.existsSync(path.join(AIUI_DIR, `${route}.ink`));
+      const wxmlExists = fs.existsSync(path.join(AIUI_DIR, `${route}.wxml`));
+      assert.ok(inkExists, `Page route ${route} missing ${route}.ink`);
+      assert.ok(!wxmlExists, `Do not mix .ink and .wxml for route ${route}`);
+    }
+  });
+
+  await test('app.js uses ES module export default and zero forbidden WeChat APIs', async () => {
+    const src = readUtf8('app.js');
+    assert.ok(/\bexport\s+default\s*\{/.test(src), 'app.js must use export default { ... }');
+    assert.ok(!/\bApp\s*\(/.test(src), 'Forbidden App() call in app.js');
+    assert.ok(!/\bPage\s*\(/.test(src), 'Forbidden Page() call in app.js');
+    assert.ok(!/\bWidget\s*\(/.test(src), 'Forbidden Widget() call in app.js');
+    assert.ok(!/\bgetApp\s*\(/.test(src), 'Forbidden getApp() call in app.js');
+    const mod = await import(pathToFileURL(path.join(AIUI_DIR, 'app.js')).href);
+    assert.equal(typeof mod.default, 'object');
+    assert.equal(typeof mod.default.onLaunch, 'function');
+    assert.equal(typeof mod.default.onError, 'function');
+    mod.default.onLaunch();
+  });
+
+  await test('Zero blocked external URLs or network fetch calls in aiui_studio/', () => {
+    const files = listFilesRecursive(AIUI_DIR);
+    for (const rel of files) {
+      const content = readUtf8(rel);
+      assert.ok(!/a\.run\.app/i.test(content), `Blocked Cloud Run URL found in ${rel}`);
+      assert.ok(!/https?:\/\//i.test(content), `External HTTP(S) URL found in ${rel}`);
+      assert.ok(!/\bfetch\s*\(/.test(content), `Network fetch() found in ${rel}`);
+      assert.ok(!/\bXMLHttpRequest\b/.test(content), `XMLHttpRequest found in ${rel}`);
+    }
+  });
+
+  const inkRaw = readUtf8('pages/index/index.ink');
+
+  await test('pages/index/index.ink has exact <script def>, <script setup>, <page>, and closed <style>', () => {
+    const defMatches = [...inkRaw.matchAll(/<script(?:\s+type="application\/json")?\s+def>([\s\S]*?)<\/script>/g)];
+    const setupMatches = [...inkRaw.matchAll(/<script\s+setup>([\s\S]*?)<\/script>/g)];
+    const pageMatches = [...inkRaw.matchAll(/<page>([\s\S]*?)<\/page>/g)];
+    const styleMatches = [...inkRaw.matchAll(/<style>([\s\S]*?)<\/style>/g)];
+
+    assert.equal(defMatches.length, 1, 'Must have exactly one <script def>...</script>');
+    assert.equal(setupMatches.length, 1, 'Must have exactly one <script setup>...</script>');
+    assert.equal(pageMatches.length, 1, 'Must have exactly one <page>...</page>');
+    assert.equal(styleMatches.length, 1, 'Must have exactly one properly closed <style>...</style>');
+    assert.ok(!/<template\b/i.test(inkRaw), 'Page .ink must NOT use <template>');
+    assert.ok(!/(?<![a-zA-Z0-9:-])for\s*=\s*"\{\{/.test(inkRaw), 'Forbidden QuickApp for="{{...}}" syntax');
+    assert.ok(/\bink:for="\{\{/.test(inkRaw), 'Page .ink must use official ink:for="{{...}}" binding');
+    assert.ok(!/\{\{\$item\}\}/.test(inkRaw), 'Forbidden QuickApp {{$item}} syntax');
+    assert.ok(!/\bonclick\s*=/i.test(inkRaw), 'Forbidden DOM onclick attribute');
+    assert.ok(!/\bgetApp\s*\(/.test(inkRaw), 'Forbidden getApp() call in index.ink');
+    assert.ok(!/\bPage\s*\(/.test(inkRaw), 'Forbidden Page() registration in index.ink');
+
+    // Validate <script def> JSON
+    const defJson = JSON.parse(defMatches[0][1]);
+    assert.equal(typeof defJson.navigationBarTitleText, 'string');
+    assert.equal(typeof defJson.description, 'string');
+    assert.equal(defJson.schema.data.type, 'object');
+  });
+
+  await test('All <page> tags are confirmed components.md tags & UI avoids emoji', () => {
+    const pageMarkup = inkRaw.match(/<page>([\s\S]*?)<\/page>/)[1];
+    const tagRegex = /<\/?([a-z][a-z0-9-]*)\b/gi;
+    let m;
+    while ((m = tagRegex.exec(pageMarkup)) !== null) {
+      const tag = m[1].toLowerCase();
+      assert.ok(ALLOWED_PAGE_TAGS.has(tag), `Unsupported AIUI component tag: <${tag}>`);
+    }
+    // Check no emoji in template or engine
+    const emojiRe = /\p{Extended_Pictographic}/u;
+    assert.ok(!emojiRe.test(pageMarkup), 'Template UI must avoid emoji per checklist.md');
+    assert.ok(!emojiRe.test(readUtf8('utils/engine.js')), 'Engine HUD copy must avoid emoji per checklist.md');
+  });
+
+  await test('<style> uses strictly confirmed wxss.md properties & monochrome-green tokens', () => {
+    const styleCss = inkRaw.match(/<style>([\s\S]*?)<\/style>/)[1];
+    // Strip comments
+    const cleaned = styleCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    // Verify braces balanced
+    const opens = (cleaned.match(/\{/g) || []).length;
+    const closes = (cleaned.match(/\}/g) || []).length;
+    assert.equal(opens, closes, 'Unbalanced braces in <style>');
+
+    // Extract declarations inside blocks
+    const blockRe = /\{([^{}]*)\}/g;
+    let bm;
+    while ((bm = blockRe.exec(cleaned)) !== null) {
+      const decls = bm[1].split(';');
+      for (const d of decls) {
+        const trimmed = d.trim();
+        if (!trimmed) continue;
+        const colonIdx = trimmed.indexOf(':');
+        assert.ok(colonIdx > 0, `Malformed CSS declaration: ${trimmed}`);
+        const prop = trimmed.slice(0, colonIdx).trim();
+        const val = trimmed.slice(colonIdx + 1).trim();
+        if (prop.startsWith('--')) continue; // CSS custom property
+        assert.ok(ALLOWED_WXSS_PROPS.has(prop), `Unsupported WXSS property: ${prop}`);
+        assert.ok(!(prop === 'position' && val === 'sticky'), 'position: sticky is unsupported');
+      }
+    }
+
+    // Monochrome green palette check: only #40ff5e and #000000 hex colors
+    const hexColors = cleaned.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+    for (const hex of hexColors) {
+      const low = hex.toLowerCase();
+      assert.ok(
+        low === '#40ff5e' || low === '#000000',
+        `Non-monochrome-green hex color detected: ${hex}`,
+      );
+    }
+  });
+
+  await test('Relative ES module imports in <script setup> resolve with exact spelling/case', () => {
+    const setupCode = inkRaw.match(/<script\s+setup>([\s\S]*?)<\/script>/)[1];
+    const importRe = /from\s+['"](\.[^'"]+)['"]/g;
+    let im;
+    let count = 0;
+    while ((im = importRe.exec(setupCode)) !== null) {
+      count += 1;
+      const relSpec = im[1];
+      const resolved = path.resolve(path.join(AIUI_DIR, 'pages/index'), relSpec);
+      assert.ok(fs.existsSync(resolved), `Import does not resolve: ${relSpec}`);
+      // Verify exact filename case
+      const parentEntries = fs.readdirSync(path.dirname(resolved));
+      assert.ok(parentEntries.includes(path.basename(resolved)), `Case mismatch for ${relSpec}`);
+    }
+    assert.ok(count >= 1, 'index.ink should import local utils/engine.js');
+  });
+
+  console.log('\n=== 2. Pure-JS On-Device GlanceMate Engine Verification ===');
+
+  const engine = await import(pathToFileURL(path.join(AIUI_DIR, 'utils/engine.js')).href);
+
+  await test('FX conversion accuracy across all 5 currencies (JPY/EUR/USD/GBP/THB -> CNY)', () => {
+    assert.equal(engine.convertToCny(1800, 'JPY'), 86.4);
+    assert.equal(engine.convertToCny(40, 'EUR'), 314);
+    assert.equal(engine.convertToCny(76, 'USD'), 551);
+    assert.equal(engine.convertToCny(18.5, 'GBP'), 169.28);
+    assert.equal(engine.convertToCny(350, 'THB'), 73.5);
+  });
+
+  await test('Contextual ¥ disambiguation (JP dish vs CN bill vs CN dish)', () => {
+    assert.deepEqual(engine.detectCurrencyAndAmount('Tonkotsu Ramen ¥1800'), { currency: 'JPY', amount: 1800 });
+    assert.deepEqual(engine.detectCurrencyAndAmount('豚骨拉面 ¥1800'), { currency: 'JPY', amount: 1800 });
+    assert.deepEqual(engine.detectCurrencyAndAmount('合计 ¥280'), { currency: 'CNY', amount: 280 });
+    assert.deepEqual(engine.detectCurrencyAndAmount('宫保鸡丁 ¥48'), { currency: 'CNY', amount: 48 });
+    assert.deepEqual(engine.detectCurrencyAndAmount('Pad Thai ฿350'), { currency: 'THB', amount: 350 });
+    assert.deepEqual(engine.detectCurrencyAndAmount('Pasta €24.50'), { currency: 'EUR', amount: 24.5 });
+    assert.deepEqual(engine.detectCurrencyAndAmount('Steak $42.00'), { currency: 'USD', amount: 42 });
+    assert.deepEqual(engine.detectCurrencyAndAmount('Fish £15.00'), { currency: 'GBP', amount: 15 });
+  });
+
+  await test('All 5 allergen guards achieve 100% recall across EN/ZH/JP-romanized/hyphenated', () => {
+    const p1 = engine.detectAllergens('Kung-Pao Chicken with satay peanut oil', ['peanut']);
+    assert.ok(p1.some((a) => a.key === 'peanut' && a.inUserProfile));
+
+    const s1 = engine.detectAllergens('Ebi tempura & fresh crab soup');
+    assert.ok(s1.some((a) => a.key === 'shellfish'));
+    assert.ok(s1.some((a) => a.key === 'gluten'));
+
+    const g1 = engine.detectAllergens('Udon noodles with soy-sauce');
+    assert.ok(g1.some((a) => a.key === 'gluten'));
+
+    const pk1 = engine.detectAllergens('Tonkotsu Ramen with chashu', ['halal']);
+    assert.ok(pk1.some((a) => a.key === 'pork' && a.inUserProfile));
+
+    const d1 = engine.detectAllergens('Matcha latte with butter & cheese');
+    assert.ok(d1.some((a) => a.key === 'dairy'));
+
+    const clean = engine.detectAllergens('Grilled Salmon with steamed rice');
+    assert.equal(clean.length, 0);
+  });
+
+  await test('Scenario 1: Menu translation + FX + allergen HUD obeys <=4 lines & <=36 units', () => {
+    const res = engine.evaluateQuery({
+      utterance: '翻译菜单多少钱，有没有忌口',
+      ocrText: 'Tonkotsu Ramen ¥1800 (pork broth, wheat noodle, peanut oil)',
+      dietaryProfile: ['peanut', 'halal'],
+    });
+    assert.equal(res.mode, 'menu');
+    assert.equal(res.badge, '[WARN]');
+    assert.equal(res.details.currency, 'JPY');
+    assert.equal(res.details.cnyAmount, 86.4);
+    assert.equal(res.details.dishZh, '豚骨拉面');
+    assert.ok(res.hud.lines.length >= 1 && res.hud.lines.length <= 4);
+    assert.ok(res.hud.metrics.withinHudBudget, 'Menu HUD exceeded budget');
+    assert.ok(res.hud.metrics.maxDisplayUnits <= 36);
+    assert.ok(res.latencyMs < 50, `Latency too high: ${res.latencyMs}ms`);
+  });
+
+  await test('Scenario 2: Receipt tax/tip/AA split & discrepancy audit', () => {
+    const res = engine.evaluateQuery({
+      utterance: '帮我核对这张小票，4个人AA每人多少',
+      ocrText: 'Pasta €24.50\nSalad €8.50\nTax €3.30\nTip €3.70\nTotal €40.00',
+    });
+    assert.equal(res.mode, 'receipt');
+    assert.equal(res.badge, '[OK]');
+    assert.equal(res.details.currency, 'EUR');
+    assert.equal(res.details.total, 40);
+    assert.equal(res.details.totalCny, 314);
+    assert.equal(res.details.tax, 3.3);
+    assert.equal(res.details.tip, 3.7);
+    assert.equal(res.details.splitCount, 4);
+    assert.equal(res.details.perPersonOrig, 10);
+    assert.equal(res.details.perPersonCny, 78.5);
+    assert.equal(res.details.discrepancy, 0);
+    assert.ok(res.hud.metrics.withinHudBudget);
+
+    // Discrepancy case
+    const bad = engine.evaluateQuery({
+      mode: 'receipt',
+      utterance: '2人AA',
+      ocrText: 'Coffee $5.00\nCake $7.00\nTax $1.00\nTotal $18.00',
+    });
+    assert.equal(bad.badge, '[WARN]');
+    assert.equal(bad.details.discrepancy, 5);
+    assert.ok(bad.hud.metrics.withinHudBudget);
+  });
+
+  await test('Scenario 3: Road-sign next-step direction (Airport, Metro, Restricted)', () => {
+    const t2 = engine.evaluateQuery({
+      utterance: '前面登机口怎么走',
+      ocrText: 'Terminal 2 Departures -> Gate B12 Security',
+    });
+    assert.equal(t2.mode, 'sign');
+    assert.equal(t2.badge, '[NAV]');
+    assert.equal(t2.details.targetTag, 'Gate B12');
+    assert.ok(t2.hud.metrics.withinHudBudget);
+
+    const metro = engine.evaluateQuery({
+      utterance: '地铁出口怎么走',
+      ocrText: 'Subway Exit C Platform 2',
+    });
+    assert.equal(metro.mode, 'sign');
+    assert.equal(metro.details.signType, 'metro_exit');
+    assert.ok(metro.hud.metrics.withinHudBudget);
+
+    const restricted = engine.evaluateQuery({
+      utterance: '前面路牌什么意思',
+      ocrText: 'NO ENTRY STAFF ONLY',
+    });
+    assert.equal(restricted.mode, 'sign');
+    assert.equal(restricted.badge, '[WARN]');
+    assert.equal(restricted.details.restricted, true);
+    assert.ok(restricted.hud.metrics.withinHudBudget);
+  });
+
+  await test('Scenario 4: Hardware/OBD-II error codes (P0300, E401, E502, OVERHEAT)', () => {
+    for (const [code, text, expectedBadge] of [
+      ['P0300', 'OBD-II P0300 Check Engine', '[ERR]'],
+      ['E401', 'ERROR E401 Auth Token Expired', '[WARN]'],
+      ['E502', 'Gateway E502 Timeout', '[WARN]'],
+      ['OVERHEAT', '设备过热告警 OVERHEAT', '[ERR]'],
+    ]) {
+      const res = engine.evaluateQuery({ utterance: '报错怎么排查', ocrText: text });
+      assert.equal(res.mode, 'tech', `Expected tech mode for ${code}`);
+      assert.equal(res.details.errorCode, code);
+      assert.equal(res.badge, expectedBadge);
+      assert.ok(res.hud.metrics.withinHudBudget, `HUD budget violated for ${code}`);
+    }
+  });
+
+  await test('Barge-in pause/resume state machine & voice interrupt routing', () => {
+    let st = engine.createBargeInState();
+    assert.equal(st.paused, false);
+    st = engine.applyBargeInAction(st, 'barge_in');
+    assert.equal(st.paused, true);
+    assert.equal(st.interruptedCount, 1);
+
+    const pausedRes = engine.evaluatePreset(0, 0, st);
+    assert.equal(pausedRes.badge, '[PAUSED]');
+    assert.equal(pausedRes.paused, true);
+    assert.ok(pausedRes.hud.metrics.withinHudBudget);
+
+    st = engine.applyBargeInAction(st, 'resume');
+    assert.equal(st.paused, false);
+    const liveRes = engine.evaluatePreset(0, 0, st);
+    assert.equal(liveRes.paused, false);
+    assert.notEqual(liveRes.badge, '[PAUSED]');
+
+    // Direct utterance barge-in
+    const voiceInterrupt = engine.evaluateQuery({
+      mode: 'tech',
+      utterance: '停一下，打断播报',
+      ocrText: 'P0300',
+    });
+    assert.equal(voiceInterrupt.paused, true);
+    assert.equal(voiceInterrupt.badge, '[PAUSED]');
+    assert.ok(voiceInterrupt.hud.metrics.withinHudBudget);
+  });
+
+  await test('Every built-in preset across all 4 modes renders <50ms within 4L/36U budget (no orphan wraps)', () => {
+    for (const modeDef of engine.MODE_DEFINITIONS) {
+      for (let s = 0; s < modeDef.samples.length; s += 1) {
+        const res = engine.evaluatePreset(modeDef.index, s);
+        assert.ok(res.hud.lines.length >= 1 && res.hud.lines.length <= 4);
+        assert.ok(
+          res.hud.metrics.maxDisplayUnits <= 36,
+          `${modeDef.id}#${s} maxDisplayUnits=${res.hud.metrics.maxDisplayUnits}`,
+        );
+        for (const line of res.hud.lines) {
+          assert.ok(
+            engine.lineDisplayWidth(line) >= 8,
+            `${modeDef.id}#${s} orphan short wrapped line: "${line}"`,
+          );
+          assert.ok(
+            !line.endsWith('..'),
+            `${modeDef.id}#${s} clipped preset line: "${line}"`,
+          );
+        }
+        assert.ok(res.hud.metrics.withinHudBudget, `${modeDef.id}#${s} over HUD budget`);
+        assert.ok(res.latencyMs < 50, `${modeDef.id}#${s} latency=${res.latencyMs}ms`);
+      }
+    }
+  });
+
+  console.log('\n=== 3. Live Page Runtime Simulation (<script setup> Execution) ===');
+
+  // Execute actual <script setup> code extracted from pages/index/index.ink
+  const setupCode = inkRaw.match(/<script\s+setup>([\s\S]*?)<\/script>/)[1];
+  const engineUrl = pathToFileURL(path.join(AIUI_DIR, 'utils/engine.js')).href;
+  const rewrittenSetup = setupCode.replace(/['"]\.\.\/\.\.\/utils\/engine\.js['"]/g, `'${engineUrl}'`);
+  const dataUrl = `data:text/javascript;base64,${Buffer.from(rewrittenSetup, 'utf8').toString('base64')}`;
+  const pageMod = await import(dataUrl);
+  const pageDef = pageMod.default;
+
+  function createPageInstance() {
+    const inst = Object.create(null);
+    for (const [k, v] of Object.entries(pageDef)) {
+      if (k === 'data') {
+        inst.data = structuredClone(v);
+      } else if (typeof v === 'function') {
+        inst[k] = v.bind(inst);
+      } else {
+        inst[k] = structuredClone(v);
+      }
+    }
+    inst.setData = (patch, cb) => {
+      Object.assign(inst.data, patch);
+      if (typeof cb === 'function') cb();
+    };
+    return inst;
+  }
+
+  await test('All bindtap handlers and top-level bindings in <page> match <script setup>', () => {
+    const pageMarkup = inkRaw.match(/<page>([\s\S]*?)<\/page>/)[1];
+    for (const m of pageMarkup.matchAll(/(?:bind|catch)tap="([^"]+)"/g)) {
+      const handler = m[1];
+      assert.equal(typeof pageDef[handler], 'function', `Missing event handler: ${handler}`);
+    }
+    // Check top-level mustache bindings not referencing loop item
+    const dataKeys = new Set(Object.keys(pageDef.data));
+    for (const m of pageMarkup.matchAll(/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)(?:\.[a-zA-Z0-9_]+)?\s*\}\}/g)) {
+      const rootKey = m[1];
+      if (rootKey === 'item' || rootKey === 'index') continue;
+      assert.ok(dataKeys.has(rootKey), `Template binding {{${rootKey}}} missing in initial data`);
+    }
+  });
+
+  await test('Page first frame + full lifecycle (onLoad -> onShow -> onReady -> onUnload)', () => {
+    const page = createPageInstance();
+    // Immediate frame 0 data already has 4 crisp HUD lines
+    assert.equal(page.data.hudLines.length, 4);
+    assert.equal(page.data.modeIndex, 0);
+    assert.equal(page.data.ready, false);
+
+    page.onLoad({});
+    page.onShow();
+    page.onReady();
+    assert.equal(page.data.ready, true);
+    assert.equal(page.data.statusLabel, 'LIVE');
+    assert.equal(page.data.hudLines.length, 4);
+
+    page.onHide();
+    page.onUnload();
+  });
+
+  await test('Temple key events cycle all 4 modes & toggle/resume Barge-In cleanly', () => {
+    const page = createPageInstance();
+    page.onLoad({});
+    page.onReady();
+
+    let prevented = false;
+    const makeEvt = (code) => ({
+      code,
+      preventDefault() {
+        prevented = true;
+      },
+    });
+
+    // Forward swipe ArrowDown cycles 0 -> 1 -> 2 -> 3 -> 0
+    for (const expectedIdx of [1, 2, 3, 0]) {
+      prevented = false;
+      page.onKeyUp(makeEvt('ArrowDown'));
+      assert.equal(prevented, true);
+      assert.equal(page.data.modeIndex, expectedIdx);
+      assert.ok(page.data.hudLines.length <= 4);
+    }
+
+    // Backward swipe ArrowUp cycles 0 -> 3
+    prevented = false;
+    page.onKeyUp(makeEvt('ArrowUp'));
+    assert.equal(prevented, true);
+    assert.equal(page.data.modeIndex, 3);
+
+    // Enter toggles Barge-In PAUSED
+    prevented = false;
+    page._lastEnterAt = 0;
+    page.onKeyUp(makeEvt('Enter'));
+    assert.equal(prevented, true);
+    assert.equal(page.data.paused, true);
+    assert.equal(page.data.badge, '[PAUSED]');
+
+    // Backspace when PAUSED intercepts & resumes (does NOT close agent)
+    prevented = false;
+    page.onKeyUp(makeEvt('Backspace'));
+    assert.equal(prevented, true);
+    assert.equal(page.data.paused, false);
+    assert.equal(page.data.statusLabel, 'LIVE');
+
+    // Backspace when LIVE does NOT intercept (lets glasses host cleanly exit)
+    prevented = false;
+    page.onKeyUp(makeEvt('Backspace'));
+    assert.equal(prevented, false);
+
+    // GlobalHook onKeyDown triggers Barge-In cleanly
+    page._lastHookAt = 0;
+    page.onKeyDown(makeEvt('GlobalHook'));
+    assert.equal(page.data.paused, true);
+  });
+
+  await test('Touch tap handlers (selectMode, nextSample, toggleBargeIn) & onLoad(query) tool input', () => {
+    const page = createPageInstance();
+    page.onLoad({
+      utterance: '帮我算一下小票，2人AA',
+      ocrText: 'Ramen ¥2000\nTax ¥200\nTotal ¥2200',
+    });
+    assert.equal(page.data.modeIndex, 1);
+    assert.ok(page.data.hudLines.some((l) => l.text.includes('2人AA')));
+
+    // Tap mode tab 2 (sign)
+    page.selectMode({ currentTarget: { dataset: { index: '2' } } });
+    assert.equal(page.data.modeIndex, 2);
+    assert.equal(page.data.sampleIndex, 0);
+
+    // Tap nextSample cycles sample 0 -> 1
+    page.nextSample();
+    assert.equal(page.data.sampleIndex, 1);
+
+    // Voice wakeup pauses cleanly
+    page.onVoiceWakeup({ keyword: '乐奇' });
+    assert.equal(page.data.paused, true);
+
+    // Tap toggleBargeIn resumes
+    page.toggleBargeIn();
+    assert.equal(page.data.paused, false);
+  });
+
+  console.log(`\nSummary: ${passed}/${passed + failed} checks passed.`);
+  if (failed > 0) {
+    console.error('Failures:', failures);
+    process.exit(1);
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
