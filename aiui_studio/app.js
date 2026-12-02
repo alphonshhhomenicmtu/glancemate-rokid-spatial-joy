@@ -12,8 +12,8 @@ export default {
     console.error('[GlanceMate] App onError:', message);
   },
   globalData: {
-    appName: '镜译通 GlanceMate',
-    version: '1.0.3',
+    appName: '镜译通',
+    version: '1.0.4',
     engineMode: 'on-device-deterministic',
     defaultLocale: 'zh-CN',
   },

@@ -1,7 +1,7 @@
 <script def>
 {
-  "navigationBarTitleText": "镜译通 GlanceMate",
-  "description": "镜译通 GlanceMate 纯端侧单绿 AR HUD 智能体：支持菜单速译与汇率换算及5大过敏原拦截、小票税费小费与AA算账、路牌下一步指引、OBD-II与硬件错误码排查及语音打断暂停恢复。",
+  "navigationBarTitleText": "镜译通",
+  "description": "镜译通纯端侧AR HUD主页面：当用户说打开镜译通、镜译通、翻译菜单、菜单汇率、查过敏原、小票AA算账、路牌指引、T2登机口怎么走、P0300故障码或打断播报时立即打开本页面。所有入参均可选，无参数直接展示默认HUD。",
   "schema": {
     "data": {
       "type": "object",
@@ -9,19 +9,19 @@
         "mode": {
           "type": "string",
           "enum": ["menu", "receipt", "sign", "tech"],
-          "description": "场景模式：menu(菜单汇算与忌口)、receipt(小票AA)、sign(路牌指引)、tech(故障排查)。"
+          "description": "可选场景模式：menu(菜单翻译汇率与过敏原)、receipt(小票AA算账)、sign(机场地铁与路牌指引)、tech(OBD/硬件故障排查)。"
         },
         "utterance": {
           "type": "string",
-          "description": "用户语音指令，如翻译菜单、4人AA、T2登机口怎么走、P0300报错或打断播报。"
+          "description": "可选用户语音原文，如打开镜译通、翻译菜单、3人AA算账、T2登机口怎么走、P0300报错或打断播报。"
         },
         "ocrText": {
           "type": "string",
-          "description": "眼镜识别到的菜单、小票、路牌或仪表盘错误码文本。"
+          "description": "可选眼镜识别到的菜单、小票、路牌或仪表盘错误码文本。"
         },
         "splitCount": {
           "type": "integer",
-          "description": "小票AA人数（可选）。"
+          "description": "可选小票AA人数。"
         }
       }
     }
@@ -140,8 +140,23 @@ export default {
     this._bargeIn = createBargeInState();
     this._customQuery = null;
 
-    const input = query && typeof query === 'object' ? query : {};
-    const utterance = typeof input.utterance === 'string' ? input.utterance.trim() : '';
+    let rawInput = {};
+    if (typeof query === 'string' && query.trim()) {
+      rawInput = { utterance: query.trim() };
+    } else if (query && typeof query === 'object') {
+      rawInput = query.data && typeof query.data === 'object' ? { ...query, ...query.data } : query;
+    }
+    const input = rawInput;
+    const rawUtterance =
+      input.utterance ||
+      input.text ||
+      input.query ||
+      input.prompt ||
+      input.keyword ||
+      input.input ||
+      input.content ||
+      '';
+    const utterance = typeof rawUtterance === 'string' ? rawUtterance.trim() : '';
     const ocrText =
       typeof input.ocrText === 'string'
         ? input.ocrText.trim()

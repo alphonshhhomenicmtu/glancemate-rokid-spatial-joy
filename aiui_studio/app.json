@@ -3,7 +3,7 @@
     "pages/index/index"
   ],
   "window": {
-    "navigationBarTitleText": "镜译通 GlanceMate",
+    "navigationBarTitleText": "镜译通",
     "viewport": {
       "width": "device-width"
     }
