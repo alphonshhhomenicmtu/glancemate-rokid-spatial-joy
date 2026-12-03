@@ -13,7 +13,7 @@ export default {
   },
   globalData: {
     appName: '镜译通',
-    version: '1.0.4',
+    version: '1.0.5',
     engineMode: 'on-device-deterministic',
     defaultLocale: 'zh-CN',
   },

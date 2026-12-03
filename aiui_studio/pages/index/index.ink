@@ -38,17 +38,67 @@ import {
   evaluateQuery,
 } from '../../utils/engine.js';
 
-function buildTabs(activeIndex) {
+const FOCUS_INDEX_SAMPLE = 4;
+const FOCUS_INDEX_BARGE = 5;
+const FOCUS_COUNT = 6; // 0..3: 4 modes, 4: 切换样本, 5: 暂停/恢复播报
+
+function normalizeFocusIndex(index) {
+  const parsed = Number.parseInt(String(index), 10);
+  if (!Number.isFinite(parsed)) return 0;
+  return ((parsed % FOCUS_COUNT) + FOCUS_COUNT) % FOCUS_COUNT;
+}
+
+function buildTabs(activeIndex, focusIndex) {
   return MODE_DEFINITIONS.map((def) => {
     const isActive = def.index === activeIndex;
+    const isFocused = def.index === focusIndex;
+    let cls = 'mode-tab';
+    let textCls = 'mode-tab-text';
+    if (isActive) {
+      cls += ' mode-tab-active';
+      textCls += ' mode-tab-text-active';
+    }
+    if (isFocused) {
+      cls += ' mode-tab-focused';
+      textCls += ' mode-tab-text-focused';
+    }
     return {
       id: def.id,
       index: def.index,
-      label: def.shortLabel,
-      cls: isActive ? 'mode-tab mode-tab-active' : 'mode-tab',
-      textCls: isActive ? 'mode-tab-text mode-tab-text-active' : 'mode-tab-text',
+      label: isFocused ? `▶ ${def.shortLabel}` : def.shortLabel,
+      active: isActive,
+      focused: isFocused,
+      cls,
+      textCls,
     };
   });
+}
+
+function buildControlsState(modeIndex, sampleIndex, sampleCount, paused, focusIndex) {
+  const normFocus = normalizeFocusIndex(focusIndex);
+  const sampleFocused = normFocus === FOCUS_INDEX_SAMPLE;
+  const bargeFocused = normFocus === FOCUS_INDEX_BARGE;
+  const sampleBase = `切换样本 (${sampleIndex + 1}/${sampleCount})`;
+  const bargeBase = paused ? '恢复播报' : '暂停播报';
+
+  return {
+    focusIndex: normFocus,
+    tabs: buildTabs(modeIndex, normFocus),
+    sampleBtnLabel: sampleFocused ? `▶ ${sampleBase}` : sampleBase,
+    sampleBtnCls: sampleFocused ? 'ctrl-btn ctrl-btn-focused' : 'ctrl-btn',
+    sampleBtnTextCls: sampleFocused ? 'ctrl-btn-text ctrl-btn-text-focused' : 'ctrl-btn-text',
+    bargeBtnLabel: bargeFocused ? `▶ ${bargeBase}` : bargeBase,
+    bargeBtnCls: bargeFocused
+      ? 'ctrl-btn ctrl-btn-focused'
+      : paused
+        ? 'ctrl-btn ctrl-btn-active'
+        : 'ctrl-btn',
+    bargeBtnTextCls: bargeFocused
+      ? 'ctrl-btn-text ctrl-btn-text-focused'
+      : paused
+        ? 'ctrl-btn-text ctrl-btn-text-active'
+        : 'ctrl-btn-text',
+  };
 }
 
 function buildHudLineItems(lines, severity) {
@@ -83,13 +133,21 @@ function resolvePanelClass(severity) {
   return 'hud-panel';
 }
 
-function buildViewState(result, modeIndex, sampleIndex, sampleCount, sampleLabel, bargeIn) {
+function buildViewState(
+  result,
+  modeIndex,
+  sampleIndex,
+  sampleCount,
+  sampleLabel,
+  bargeIn,
+  focusIndex = modeIndex,
+) {
   const paused = Boolean(bargeIn && bargeIn.paused);
   const metrics = (result && result.hud && result.hud.metrics) || {
     lineCount: 0,
     maxDisplayUnits: 0,
   };
-  const latency = result && typeof result.latencyMs === 'number' ? result.latencyMs : 0.2;
+  const controls = buildControlsState(modeIndex, sampleIndex, sampleCount, paused, focusIndex);
 
   return {
     modeIndex,
@@ -104,12 +162,9 @@ function buildViewState(result, modeIndex, sampleIndex, sampleCount, sampleLabel
     statusLabel: paused ? 'PAUSED' : 'LIVE',
     statusDotCls: paused ? 'status-dot status-dot-paused' : 'status-dot status-dot-live',
     panelCls: resolvePanelClass(result.severity),
-    bargeBtnLabel: paused ? '[RESUME] 恢复播报' : '[BARGE-IN] 打断暂停',
-    bargeBtnCls: paused ? 'ctrl-btn ctrl-btn-active' : 'ctrl-btn',
-    bargeBtnTextCls: paused ? 'ctrl-btn-text ctrl-btn-text-active' : 'ctrl-btn-text',
-    tabs: buildTabs(modeIndex),
+    ...controls,
     hudLines: buildHudLineItems(result.hud ? result.hud.lines : [], result.severity),
-    footerMeta: `${metrics.lineCount}L/${metrics.maxDisplayUnits}U | ${latency}ms | ${sampleLabel}`,
+    footerMeta: `${metrics.lineCount}L/${metrics.maxDisplayUnits}U | ${sampleLabel}`,
   };
 }
 
@@ -122,19 +177,19 @@ const INITIAL_VIEW = buildViewState(
   INITIAL_RESULT.sampleCount,
   INITIAL_RESULT.sampleLabel,
   INITIAL_BARGE_IN,
+  0,
 );
 
 export default {
   data: {
     ...INITIAL_VIEW,
     ready: false,
-    hintText: '前滑/后滑切模式 · 单击打断暂停',
+    hintText: '滑触控条选模式/切换样本/暂停 · 单击确认 · 返回退出',
   },
 
   _bargeIn: createBargeInState(),
   _customQuery: null,
   _lastEnterAt: 0,
-  _lastHookAt: 0,
 
   onLoad(query) {
     this._bargeIn = createBargeInState();
@@ -205,10 +260,11 @@ export default {
       sampleCount,
       sampleLabel,
       this._bargeIn,
+      modeIndex,
     );
     this.setData(patch);
     console.log(
-      `[GlanceMate] Page onLoad: mode=${result.mode} lines=${result.hud.metrics.lineCount} latency=${result.latencyMs}ms`,
+      `[GlanceMate] Page onLoad: mode=${result.mode} focus=${modeIndex} lines=${result.hud.metrics.lineCount} latency=${result.latencyMs}ms`,
     );
   },
 
@@ -230,7 +286,7 @@ export default {
     console.log('[GlanceMate] Page onUnload');
   },
 
-  renderCurrent(modeIndex, sampleIndex) {
+  renderCurrent(modeIndex, sampleIndex, focusIndex) {
     let result;
     let nextSampleIndex = sampleIndex;
     let sampleCount;
@@ -251,6 +307,11 @@ export default {
       sampleLabel = result.sampleLabel;
     }
 
+    const targetFocus =
+      focusIndex != null
+        ? normalizeFocusIndex(focusIndex)
+        : normalizeFocusIndex(this.data.focusIndex);
+
     const patch = buildViewState(
       result,
       result.modeIndex,
@@ -258,11 +319,49 @@ export default {
       sampleCount,
       sampleLabel,
       this._bargeIn,
+      targetFocus,
     );
     this.setData(patch);
     console.log(
-      `[GlanceMate] HUD update: mode=${result.mode} sample=${nextSampleIndex + 1}/${sampleCount} paused=${this._bargeIn.paused}`,
+      `[GlanceMate] HUD update: mode=${result.mode} sample=${nextSampleIndex + 1}/${sampleCount} focus=${targetFocus} paused=${this._bargeIn.paused}`,
     );
+  },
+
+  setFocus(nextIndex) {
+    const normFocus = normalizeFocusIndex(nextIndex);
+    const controls = buildControlsState(
+      this.data.modeIndex || 0,
+      this.data.sampleIndex || 0,
+      this.data.sampleCount || 1,
+      Boolean(this.data.paused),
+      normFocus,
+    );
+    this.setData(controls);
+    console.log(`[GlanceMate] Focus update: index=${normFocus}`);
+  },
+
+  focusNext() {
+    this.setFocus((this.data.focusIndex || 0) + 1);
+  },
+
+  focusPrev() {
+    this.setFocus((this.data.focusIndex || 0) - 1);
+  },
+
+  activateFocused() {
+    const focusIdx = normalizeFocusIndex(this.data.focusIndex);
+    console.log(`[GlanceMate] Activate focused: index=${focusIdx}`);
+    if (focusIdx >= 0 && focusIdx < MODE_DEFINITIONS.length) {
+      this.switchToMode(focusIdx);
+      return;
+    }
+    if (focusIdx === FOCUS_INDEX_SAMPLE) {
+      this.nextSample();
+      return;
+    }
+    if (focusIdx === FOCUS_INDEX_BARGE) {
+      this.toggleBargeIn();
+    }
   },
 
   switchToMode(nextIndex) {
@@ -272,7 +371,7 @@ export default {
     if (this._bargeIn && this._bargeIn.paused) {
       this._bargeIn = applyBargeInAction(this._bargeIn, 'resume');
     }
-    this.renderCurrent(normalized, 0);
+    this.renderCurrent(normalized, 0, normalized);
   },
 
   selectMode(event) {
@@ -302,48 +401,49 @@ export default {
     const modeIdx = this.data.modeIndex || 0;
     const samples = MODE_DEFINITIONS[modeIdx].samples;
     const nextIdx = ((this.data.sampleIndex || 0) + 1) % samples.length;
-    this.renderCurrent(modeIdx, nextIdx);
+    this.renderCurrent(modeIdx, nextIdx, FOCUS_INDEX_SAMPLE);
   },
 
   toggleBargeIn() {
     this._bargeIn = applyBargeInAction(this._bargeIn, 'toggle');
-    this.renderCurrent(this.data.modeIndex || 0, this.data.sampleIndex || 0);
+    this.renderCurrent(
+      this.data.modeIndex || 0,
+      this.data.sampleIndex || 0,
+      FOCUS_INDEX_BARGE,
+    );
   },
 
   resumeBargeIn() {
     this._bargeIn = applyBargeInAction(this._bargeIn, 'resume');
-    this.renderCurrent(this.data.modeIndex || 0, this.data.sampleIndex || 0);
+    this.renderCurrent(
+      this.data.modeIndex || 0,
+      this.data.sampleIndex || 0,
+      this.data.focusIndex,
+    );
   },
 
   onKeyDown(event) {
     const code = event && event.code ? event.code : '';
     console.log('[GlanceMate] onKeyDown:', code);
-    if (code === 'GlobalHook') {
-      const now = Date.now();
-      if (now - this._lastHookAt >= 250) {
-        this._lastHookAt = now;
-        this.toggleBargeIn();
-      }
-    }
   },
 
   onKeyUp(event) {
     const code = event && event.code ? event.code : '';
     console.log('[GlanceMate] onKeyUp:', code);
 
-    if (code === 'ArrowDown') {
+    if (code === 'ArrowDown' || code === 'ArrowRight') {
       if (event && typeof event.preventDefault === 'function') {
         event.preventDefault();
       }
-      this.nextMode();
+      this.focusNext();
       return;
     }
 
-    if (code === 'ArrowUp') {
+    if (code === 'ArrowUp' || code === 'ArrowLeft') {
       if (event && typeof event.preventDefault === 'function') {
         event.preventDefault();
       }
-      this.prevMode();
+      this.focusPrev();
       return;
     }
 
@@ -354,7 +454,7 @@ export default {
       const now = Date.now();
       if (now - this._lastEnterAt >= 150) {
         this._lastEnterAt = now;
-        this.toggleBargeIn();
+        this.activateFocused();
       }
       return;
     }
@@ -372,7 +472,11 @@ export default {
     console.log('[GlanceMate] onVoiceWakeup:', kw);
     if (!this._bargeIn.paused) {
       this._bargeIn = applyBargeInAction(this._bargeIn, 'barge_in');
-      this.renderCurrent(this.data.modeIndex || 0, this.data.sampleIndex || 0);
+      this.renderCurrent(
+        this.data.modeIndex || 0,
+        this.data.sampleIndex || 0,
+        this.data.focusIndex,
+      );
     }
   },
 };
@@ -421,8 +525,8 @@ export default {
     </view>
 
     <view class="controls-row">
-      <view class="ctrl-btn" bindtap="nextSample">
-        <text class="ctrl-btn-text">[SAMPLE] 切换样本</text>
+      <view class="{{sampleBtnCls}}" bindtap="nextSample">
+        <text class="{{sampleBtnTextCls}}">{{sampleBtnLabel}}</text>
       </view>
       <view class="{{bargeBtnCls}}" bindtap="toggleBargeIn">
         <text class="{{bargeBtnTextCls}}">{{bargeBtnLabel}}</text>
@@ -547,6 +651,12 @@ export default {
 }
 
 .mode-tab-active {
+  border: 1px solid rgba(64, 255, 94, 0.72);
+  border-bottom: 2px solid #40ff5e;
+  background-color: rgba(64, 255, 94, 0.06);
+}
+
+.mode-tab-focused {
   border: 2px solid #40ff5e;
   background-color: rgba(64, 255, 94, 0.12);
 }
@@ -563,6 +673,10 @@ export default {
 }
 
 .mode-tab-text-active {
+  color: var(--gm-primary-72, rgba(64, 255, 94, 0.72));
+}
+
+.mode-tab-text-focused {
   color: var(--gm-primary, #40ff5e);
 }
 
@@ -706,7 +820,16 @@ export default {
 }
 
 .ctrl-btn-active {
-  border: 2px solid #40ff5e;
+  border-width: 1px;
+  border-style: dashed;
+  border-color: rgba(64, 255, 94, 0.72);
+  background-color: rgba(64, 255, 94, 0.06);
+}
+
+.ctrl-btn-focused {
+  border-width: 2px;
+  border-style: solid;
+  border-color: #40ff5e;
   background-color: rgba(64, 255, 94, 0.12);
 }
 
@@ -722,6 +845,10 @@ export default {
 }
 
 .ctrl-btn-text-active {
+  color: var(--gm-primary-72, rgba(64, 255, 94, 0.72));
+}
+
+.ctrl-btn-text-focused {
   color: var(--gm-primary, #40ff5e);
 }
 

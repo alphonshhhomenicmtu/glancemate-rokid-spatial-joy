@@ -496,7 +496,7 @@ async function main() {
     page.onUnload();
   });
 
-  await test('Temple key events cycle all 4 modes & toggle/resume Barge-In cleanly', () => {
+  await test('Temple key events traverse all 6 controls cyclically and activate mode / 切换样本 / 暂停播报 via Enter', () => {
     const page = createPageInstance();
     page.onLoad({});
     page.onReady();
@@ -509,28 +509,66 @@ async function main() {
       },
     });
 
-    // Forward swipe ArrowDown cycles 0 -> 1 -> 2 -> 3 -> 0
-    for (const expectedIdx of [1, 2, 3, 0]) {
+    // Initial state: mode 0 (菜单), focus 0, sample 1/3
+    assert.equal(page.data.modeIndex, 0);
+    assert.equal(page.data.focusIndex, 0);
+    assert.equal(page.data.sampleIndex, 0);
+    assert.equal(page.data.sampleCounter, '1/3');
+    assert.ok(page.data.tabs[0].label.startsWith('▶ '));
+    assert.ok(page.data.tabs[0].cls.includes('mode-tab-focused'));
+    assert.ok(!page.data.sampleBtnLabel.startsWith('▶ '));
+
+    // Forward swipe ArrowDown cycles focus 0 -> 1 -> 2 -> 3 -> 4 (切换样本) without prematurely changing mode
+    for (const expectedFocus of [1, 2, 3, 4]) {
       prevented = false;
       page.onKeyUp(makeEvt('ArrowDown'));
       assert.equal(prevented, true);
-      assert.equal(page.data.modeIndex, expectedIdx);
-      assert.ok(page.data.hudLines.length <= 4);
+      assert.equal(page.data.focusIndex, expectedFocus);
+      assert.equal(page.data.modeIndex, 0, 'Swiping focus must not prematurely switch mode before Enter');
     }
 
-    // Backward swipe ArrowUp cycles 0 -> 3
-    prevented = false;
-    page.onKeyUp(makeEvt('ArrowUp'));
-    assert.equal(prevented, true);
-    assert.equal(page.data.modeIndex, 3);
+    // At focusIndex === 4: 「切换样本」 has explicit '▶ ' indicator and focused ring
+    assert.equal(page.data.focusIndex, 4);
+    assert.ok(page.data.sampleBtnLabel.startsWith('▶ 切换样本'), `Unexpected label: ${page.data.sampleBtnLabel}`);
+    assert.ok(page.data.sampleBtnCls.includes('ctrl-btn-focused'));
+    const beforeSampleLine = page.data.hudLines[0].text;
 
-    // Enter toggles Barge-In PAUSED
+    // Pressing Enter at index 4 calls nextSample(), updating HUD counter 1/3 -> 2/3 & text immediately
+    prevented = false;
+    page._lastEnterAt = 0;
+    page.onKeyUp(makeEvt('Enter'));
+    assert.equal(prevented, true);
+    assert.equal(page.data.modeIndex, 0);
+    assert.equal(page.data.focusIndex, 4);
+    assert.equal(page.data.sampleIndex, 1);
+    assert.equal(page.data.sampleCounter, '2/3');
+    assert.ok(page.data.sampleBtnLabel.includes('(2/3)'));
+    assert.notEqual(page.data.hudLines[0].text, beforeSampleLine, 'HUD primary line must update on nextSample');
+
+    // Second Enter at index 4 cycles 2/3 -> 3/3
+    prevented = false;
+    page._lastEnterAt = 0;
+    page.onKeyUp(makeEvt('Enter'));
+    assert.equal(prevented, true);
+    assert.equal(page.data.sampleIndex, 2);
+    assert.equal(page.data.sampleCounter, '3/3');
+
+    // ArrowRight moves focus 4 -> 5 (暂停播报)
+    prevented = false;
+    page.onKeyUp(makeEvt('ArrowRight'));
+    assert.equal(prevented, true);
+    assert.equal(page.data.focusIndex, 5);
+    assert.equal(page.data.bargeBtnLabel, '▶ 暂停播报');
+    assert.ok(page.data.bargeBtnCls.includes('ctrl-btn-focused'));
+
+    // Enter at index 5 toggles PAUSED
     prevented = false;
     page._lastEnterAt = 0;
     page.onKeyUp(makeEvt('Enter'));
     assert.equal(prevented, true);
     assert.equal(page.data.paused, true);
     assert.equal(page.data.badge, '[PAUSED]');
+    assert.equal(page.data.bargeBtnLabel, '▶ 恢复播报');
 
     // Backspace when PAUSED intercepts & resumes (does NOT close agent)
     prevented = false;
@@ -544,37 +582,77 @@ async function main() {
     page.onKeyUp(makeEvt('Backspace'));
     assert.equal(prevented, false);
 
-    // GlobalHook onKeyDown triggers Barge-In cleanly
-    page._lastHookAt = 0;
+    // ArrowDown wraps focus 5 -> 0 -> 1, then Enter activates mode 1 (02 小票)
+    page.onKeyUp(makeEvt('ArrowDown'));
+    assert.equal(page.data.focusIndex, 0);
+    page.onKeyUp(makeEvt('ArrowDown'));
+    assert.equal(page.data.focusIndex, 1);
+    assert.ok(page.data.tabs[1].label.startsWith('▶ '));
+    page._lastEnterAt = 0;
+    page.onKeyUp(makeEvt('Enter'));
+    assert.equal(page.data.modeIndex, 1);
+    assert.equal(page.data.sampleIndex, 0);
+    assert.equal(page.data.sampleCounter, '1/2');
+
+    // Reverse swipe ArrowUp / ArrowLeft wraps cleanly from 1 -> 0 -> 5 -> 4 (切换样本)
+    page.onKeyUp(makeEvt('ArrowUp'));
+    assert.equal(page.data.focusIndex, 0);
+    page.onKeyUp(makeEvt('ArrowLeft'));
+    assert.equal(page.data.focusIndex, 5);
+    page.onKeyUp(makeEvt('ArrowUp'));
+    assert.equal(page.data.focusIndex, 4);
+    page._lastEnterAt = 0;
+    page.onKeyUp(makeEvt('Enter'));
+    assert.equal(page.data.modeIndex, 1);
+    assert.equal(page.data.sampleIndex, 1);
+    assert.equal(page.data.sampleCounter, '2/2');
+
+    // GlobalHook onKeyDown must NOT corrupt state or accidentally pause
     page.onKeyDown(makeEvt('GlobalHook'));
-    assert.equal(page.data.paused, true);
+    assert.equal(page.data.paused, false);
   });
 
-  await test('Touch tap handlers (selectMode, nextSample, toggleBargeIn) & onLoad(query) tool input', () => {
+  await test('Touch tap handlers (selectMode, nextSample, toggleBargeIn) sync focusIndex & onLoad(query) works', () => {
     const page = createPageInstance();
     page.onLoad({
       utterance: '帮我算一下小票，2人AA',
       ocrText: 'Ramen ¥2000\nTax ¥200\nTotal ¥2200',
     });
     assert.equal(page.data.modeIndex, 1);
+    assert.equal(page.data.focusIndex, 1);
     assert.ok(page.data.hudLines.some((l) => l.text.includes('2人AA')));
 
-    // Tap mode tab 2 (sign)
+    // Tap mode tab 2 (sign) syncs focusIndex -> 2
     page.selectMode({ currentTarget: { dataset: { index: '2' } } });
     assert.equal(page.data.modeIndex, 2);
+    assert.equal(page.data.focusIndex, 2);
     assert.equal(page.data.sampleIndex, 0);
 
-    // Tap nextSample cycles sample 0 -> 1
+    // Tap nextSample cycles sample 0 -> 1 and syncs focusIndex -> 4
     page.nextSample();
     assert.equal(page.data.sampleIndex, 1);
+    assert.equal(page.data.focusIndex, 4);
 
     // Voice wakeup pauses cleanly
     page.onVoiceWakeup({ keyword: '乐奇' });
     assert.equal(page.data.paused, true);
 
-    // Tap toggleBargeIn resumes
+    // Tap toggleBargeIn resumes and syncs focusIndex -> 5
     page.toggleBargeIn();
     assert.equal(page.data.paused, false);
+    assert.equal(page.data.focusIndex, 5);
+  });
+
+  await test('Pure-Chinese agent name「镜译通」and all 5 wake-up keywords remain intact', () => {
+    const appJson = JSON.parse(readUtf8('app.json'));
+    const agentsMd = readUtf8('AGENTS.md');
+    const defJson = JSON.parse(inkRaw.match(/<script(?:\s+type="application\/json")?\s+def>([\s\S]*?)<\/script>/)[1]);
+    assert.equal(appJson.window.navigationBarTitleText, '镜译通');
+    assert.equal(defJson.navigationBarTitleText, '镜译通');
+    for (const kw of ['打开镜译通', '翻译菜单', 'AA算账', 'T2登机口怎么走', 'P0300']) {
+      assert.ok(agentsMd.includes(kw), `AGENTS.md missing wake-up keyword: ${kw}`);
+      assert.ok(defJson.description.includes(kw), `<script def> missing wake-up keyword: ${kw}`);
+    }
   });
 
   console.log(`\nSummary: ${passed}/${passed + failed} checks passed.`);
