@@ -497,119 +497,228 @@ async function main() {
   });
 
   await test('Temple key events traverse all 6 controls cyclically and activate mode / 切换样本 / 暂停播报 via Enter', () => {
-    const page = createPageInstance();
-    page.onLoad({});
-    page.onReady();
+    const origNow = Date.now;
+    let fakeNow = 10_000;
+    Date.now = () => fakeNow;
+    try {
+      const page = createPageInstance();
+      page.onLoad({});
+      page.onShow();
+      page.onReady();
 
-    let prevented = false;
-    const makeEvt = (code) => ({
-      code,
-      preventDefault() {
-        prevented = true;
-      },
-    });
+      let prevented = false;
+      const makeEvt = (code, extra = {}) => ({
+        code,
+        ...extra,
+        preventDefault() {
+          prevented = true;
+        },
+      });
+      const pressEnter = () => {
+        prevented = false;
+        page.onKeyDown(makeEvt('Enter'));
+        page.onKeyUp(makeEvt('Enter'));
+      };
+      const deliberateSwipe = (code) => {
+        fakeNow += 450;
+        prevented = false;
+        page.onKeyDown(makeEvt('GlobalHook'));
+        page.onKeyUp(makeEvt('GlobalHook'));
+        page.onKeyDown(makeEvt(code));
+        page.onKeyUp(makeEvt(code));
+      };
 
-    // Initial state: mode 0 (菜单), focus 0, sample 1/3
-    assert.equal(page.data.modeIndex, 0);
-    assert.equal(page.data.focusIndex, 0);
-    assert.equal(page.data.sampleIndex, 0);
-    assert.equal(page.data.sampleCounter, '1/3');
-    assert.ok(page.data.tabs[0].label.startsWith('▶ '));
-    assert.ok(page.data.tabs[0].cls.includes('mode-tab-focused'));
-    assert.ok(!page.data.sampleBtnLabel.startsWith('▶ '));
+      // Initial state: mode 0 (菜单), focus 0, sample 1/3
+      assert.equal(page.data.modeIndex, 0);
+      assert.equal(page.data.focusIndex, 0);
+      assert.equal(page.data.sampleIndex, 0);
+      assert.equal(page.data.sampleCounter, '1/3');
+      assert.ok(page.data.tabs[0].label.startsWith('▶ '));
+      assert.ok(page.data.tabs[0].cls.includes('mode-tab-focused'));
+      assert.ok(page.data.hintText.includes('焦点 1/6'));
+      assert.ok(!page.data.sampleBtnLabel.startsWith('▶ '));
 
-    // Forward swipe ArrowDown cycles focus 0 -> 1 -> 2 -> 3 -> 4 (切换样本) without prematurely changing mode
-    for (const expectedFocus of [1, 2, 3, 4]) {
-      prevented = false;
-      page.onKeyUp(makeEvt('ArrowDown'));
+      // Forward swipe ArrowDown cycles focus 0 -> 1 -> 2 -> 3 -> 4 (切换样本) without prematurely changing mode
+      for (const expectedFocus of [1, 2, 3, 4]) {
+        deliberateSwipe('ArrowDown');
+        assert.equal(prevented, true);
+        assert.equal(page.data.focusIndex, expectedFocus);
+        assert.equal(page.data.modeIndex, 0, 'Swiping focus must not prematurely switch mode before Enter');
+        assert.ok(page.data.hintText.includes(`焦点 ${expectedFocus + 1}/6`));
+      }
+
+      // At focusIndex === 4: 「切换样本」 has explicit '▶ ' indicator and focused ring
+      assert.equal(page.data.focusIndex, 4);
+      assert.ok(page.data.sampleBtnLabel.startsWith('▶ 切换样本'), `Unexpected label: ${page.data.sampleBtnLabel}`);
+      assert.ok(page.data.sampleBtnCls.includes('ctrl-btn-focused'));
+      const beforeSampleLine = page.data.hudLines[0].text;
+
+      // Pressing Enter at index 4 calls nextSample(), updating HUD counter 1/3 -> 2/3 & text immediately
+      fakeNow += 300;
+      pressEnter();
       assert.equal(prevented, true);
-      assert.equal(page.data.focusIndex, expectedFocus);
-      assert.equal(page.data.modeIndex, 0, 'Swiping focus must not prematurely switch mode before Enter');
+      assert.equal(page.data.modeIndex, 0);
+      assert.equal(page.data.focusIndex, 4);
+      assert.equal(page.data.sampleIndex, 1);
+      assert.equal(page.data.sampleCounter, '2/3');
+      assert.ok(page.data.sampleBtnLabel.includes('(2/3)'));
+      assert.notEqual(page.data.hudLines[0].text, beforeSampleLine, 'HUD primary line must update on nextSample');
+
+      // Second Enter at index 4 cycles 2/3 -> 3/3
+      fakeNow += 300;
+      pressEnter();
+      assert.equal(prevented, true);
+      assert.equal(page.data.sampleIndex, 2);
+      assert.equal(page.data.sampleCounter, '3/3');
+
+      // ArrowRight moves focus 4 -> 5 (暂停播报)
+      deliberateSwipe('ArrowRight');
+      assert.equal(prevented, true);
+      assert.equal(page.data.focusIndex, 5);
+      assert.equal(page.data.bargeBtnLabel, '▶ 暂停播报');
+      assert.ok(page.data.bargeBtnCls.includes('ctrl-btn-focused'));
+
+      // Enter at index 5 toggles PAUSED
+      fakeNow += 300;
+      pressEnter();
+      assert.equal(prevented, true);
+      assert.equal(page.data.paused, true);
+      assert.equal(page.data.badge, '[PAUSED]');
+      assert.equal(page.data.bargeBtnLabel, '▶ 恢复播报');
+
+      // Backspace when PAUSED intercepts & resumes (does NOT close agent)
+      prevented = false;
+      page.onKeyUp(makeEvt('Backspace'));
+      assert.equal(prevented, true);
+      assert.equal(page.data.paused, false);
+      assert.equal(page.data.statusLabel, 'LIVE');
+
+      // Backspace when LIVE does NOT intercept (lets glasses host cleanly exit)
+      prevented = false;
+      page.onKeyUp(makeEvt('Backspace'));
+      assert.equal(prevented, false);
+
+      // ArrowDown wraps focus 5 -> 0 -> 1, then Enter activates mode 1 (02 小票)
+      deliberateSwipe('ArrowDown');
+      assert.equal(page.data.focusIndex, 0);
+      deliberateSwipe('ArrowDown');
+      assert.equal(page.data.focusIndex, 1);
+      assert.ok(page.data.tabs[1].label.startsWith('▶ '));
+      fakeNow += 300;
+      pressEnter();
+      assert.equal(page.data.modeIndex, 1);
+      assert.equal(page.data.sampleIndex, 0);
+      assert.equal(page.data.sampleCounter, '1/2');
+
+      // Reverse swipe ArrowUp / ArrowLeft wraps cleanly from 1 -> 0 -> 5 -> 4 (切换样本)
+      deliberateSwipe('ArrowUp');
+      assert.equal(page.data.focusIndex, 0);
+      deliberateSwipe('ArrowLeft');
+      assert.equal(page.data.focusIndex, 5);
+      deliberateSwipe('ArrowUp');
+      assert.equal(page.data.focusIndex, 4);
+      fakeNow += 300;
+      pressEnter();
+      assert.equal(page.data.modeIndex, 1);
+      assert.equal(page.data.sampleIndex, 1);
+      assert.equal(page.data.sampleCounter, '2/2');
+
+      // GlobalHook onKeyDown must NOT corrupt state or accidentally pause
+      page.onKeyDown(makeEvt('GlobalHook'));
+      assert.equal(page.data.paused, false);
+    } finally {
+      Date.now = origNow;
     }
+  });
 
-    // At focusIndex === 4: 「切换样本」 has explicit '▶ ' indicator and focused ring
-    assert.equal(page.data.focusIndex, 4);
-    assert.ok(page.data.sampleBtnLabel.startsWith('▶ 切换样本'), `Unexpected label: ${page.data.sampleBtnLabel}`);
-    assert.ok(page.data.sampleBtnCls.includes('ctrl-btn-focused'));
-    const beforeSampleLine = page.data.hudLines[0].text;
+  await test('Anti-skip temple swipe burst-coalescing, repeat, reverse-rebound, post-enter & launch-tail guards', () => {
+    const origNow = Date.now;
+    let fakeNow = 20_000;
+    Date.now = () => fakeNow;
+    try {
+      const page = createPageInstance();
+      page.onLoad({});
+      page.onShow();
+      page.onReady();
 
-    // Pressing Enter at index 4 calls nextSample(), updating HUD counter 1/3 -> 2/3 & text immediately
-    prevented = false;
-    page._lastEnterAt = 0;
-    page.onKeyUp(makeEvt('Enter'));
-    assert.equal(prevented, true);
-    assert.equal(page.data.modeIndex, 0);
-    assert.equal(page.data.focusIndex, 4);
-    assert.equal(page.data.sampleIndex, 1);
-    assert.equal(page.data.sampleCounter, '2/3');
-    assert.ok(page.data.sampleBtnLabel.includes('(2/3)'));
-    assert.notEqual(page.data.hudLines[0].text, beforeSampleLine, 'HUD primary line must update on nextSample');
+      const fireUp = (code, extra = {}) => {
+        let prevented = false;
+        page.onKeyUp({
+          code,
+          ...extra,
+          preventDefault() {
+            prevented = true;
+          },
+        });
+        return prevented;
+      };
 
-    // Second Enter at index 4 cycles 2/3 -> 3/3
-    prevented = false;
-    page._lastEnterAt = 0;
-    page.onKeyUp(makeEvt('Enter'));
-    assert.equal(prevented, true);
-    assert.equal(page.data.sampleIndex, 2);
-    assert.equal(page.data.sampleCounter, '3/3');
+      // 1. Launcher Enter keyup tail within 450ms of onShow (without onKeyDown('Enter')) is ignored
+      fakeNow += 120;
+      assert.equal(fireUp('Enter'), true);
+      assert.equal(page.data.sampleIndex, 0);
+      assert.equal(page.data.focusIndex, 0);
 
-    // ArrowRight moves focus 4 -> 5 (暂停播报)
-    prevented = false;
-    page.onKeyUp(makeEvt('ArrowRight'));
-    assert.equal(prevented, true);
-    assert.equal(page.data.focusIndex, 5);
-    assert.equal(page.data.bargeBtnLabel, '▶ 暂停播报');
-    assert.ok(page.data.bargeBtnCls.includes('ctrl-btn-focused'));
+      // 2. Fast burst swipe: 5 ArrowDown events spaced 55ms apart collapse into strictly 1 step (0 -> 1)
+      fakeNow += 500;
+      for (let i = 0; i < 5; i += 1) {
+        assert.equal(fireUp('ArrowDown'), true);
+        if (i < 4) fakeNow += 55;
+      }
+      assert.equal(page.data.focusIndex, 1, 'Fast 5-event swipe burst must advance strictly 1 step');
 
-    // Enter at index 5 toggles PAUSED
-    prevented = false;
-    page._lastEnterAt = 0;
-    page.onKeyUp(makeEvt('Enter'));
-    assert.equal(prevented, true);
-    assert.equal(page.data.paused, true);
-    assert.equal(page.data.badge, '[PAUSED]');
-    assert.equal(page.data.bargeBtnLabel, '▶ 恢复播报');
+      // 3. Slow full-temple drag: 5 ArrowDown events spaced 200ms apart over 800ms still advance strictly 1 step (1 -> 2)
+      fakeNow += 450; // distinct new swipe
+      for (let i = 0; i < 5; i += 1) {
+        assert.equal(fireUp('ArrowDown'), true);
+        if (i < 4) fakeNow += 200;
+      }
+      assert.equal(page.data.focusIndex, 2, 'Slow 800ms continuous drag must advance strictly 1 step');
 
-    // Backspace when PAUSED intercepts & resumes (does NOT close agent)
-    prevented = false;
-    page.onKeyUp(makeEvt('Backspace'));
-    assert.equal(prevented, true);
-    assert.equal(page.data.paused, false);
-    assert.equal(page.data.statusLabel, 'LIVE');
+      // 4. Capacitive finger-lift reverse rebound 90ms after swipe end is suppressed
+      fakeNow += 90;
+      assert.equal(fireUp('ArrowUp'), true);
+      assert.equal(page.data.focusIndex, 2, '90ms opposite-direction rebound must be suppressed');
 
-    // Backspace when LIVE does NOT intercept (lets glasses host cleanly exit)
-    prevented = false;
-    page.onKeyUp(makeEvt('Backspace'));
-    assert.equal(prevented, false);
+      // 5. Intentional reverse swipe 240ms after swipe end (150ms after suppressed rebound) succeeds immediately (2 -> 1)
+      fakeNow += 150; // total 240ms since last raw forward event
+      assert.equal(fireUp('ArrowUp'), true);
+      assert.equal(page.data.focusIndex, 1, 'Intentional reverse swipe >=220ms must move cleanly 2 -> 1');
 
-    // ArrowDown wraps focus 5 -> 0 -> 1, then Enter activates mode 1 (02 小票)
-    page.onKeyUp(makeEvt('ArrowDown'));
-    assert.equal(page.data.focusIndex, 0);
-    page.onKeyUp(makeEvt('ArrowDown'));
-    assert.equal(page.data.focusIndex, 1);
-    assert.ok(page.data.tabs[1].label.startsWith('▶ '));
-    page._lastEnterAt = 0;
-    page.onKeyUp(makeEvt('Enter'));
-    assert.equal(page.data.modeIndex, 1);
-    assert.equal(page.data.sampleIndex, 0);
-    assert.equal(page.data.sampleCounter, '1/2');
+      // 6. OS/driver key repeat events are always suppressed
+      fakeNow += 600;
+      assert.equal(fireUp('ArrowDown', { repeat: true }), true);
+      assert.equal(page.data.focusIndex, 1, 'repeat=true nav events must never move focus');
 
-    // Reverse swipe ArrowUp / ArrowLeft wraps cleanly from 1 -> 0 -> 5 -> 4 (切换样本)
-    page.onKeyUp(makeEvt('ArrowUp'));
-    assert.equal(page.data.focusIndex, 0);
-    page.onKeyUp(makeEvt('ArrowLeft'));
-    assert.equal(page.data.focusIndex, 5);
-    page.onKeyUp(makeEvt('ArrowUp'));
-    assert.equal(page.data.focusIndex, 4);
-    page._lastEnterAt = 0;
-    page.onKeyUp(makeEvt('Enter'));
-    assert.equal(page.data.modeIndex, 1);
-    assert.equal(page.data.sampleIndex, 1);
-    assert.equal(page.data.sampleCounter, '2/2');
+      // 7. Simultaneous ArrowDown + ArrowRight dual-emit deduplicates to 1 step (1 -> 2)
+      fakeNow += 600;
+      assert.equal(fireUp('ArrowDown'), true);
+      fakeNow += 5;
+      assert.equal(fireUp('ArrowRight'), true);
+      assert.equal(page.data.focusIndex, 2, 'Dual ArrowDown+ArrowRight within 5ms must advance strictly 1 step');
 
-    // GlobalHook onKeyDown must NOT corrupt state or accidentally pause
-    page.onKeyDown(makeEvt('GlobalHook'));
-    assert.equal(page.data.paused, false);
+      // 8. Post-Enter fingertip-lift stray swipe (100ms after Enter) is suppressed; 250ms after Enter works
+      fakeNow += 500;
+      page.onKeyDown({ code: 'Enter', preventDefault() {} });
+      assert.equal(fireUp('Enter'), true);
+      assert.equal(page.data.modeIndex, 2);
+      fakeNow += 100;
+      assert.equal(fireUp('ArrowDown'), true);
+      assert.equal(page.data.focusIndex, 2, 'Stray ArrowDown 100ms after Enter must be suppressed');
+      fakeNow += 150; // 250ms after Enter
+      assert.equal(fireUp('ArrowDown'), true);
+      assert.equal(page.data.focusIndex, 3, 'Deliberate swipe 250ms after Enter must succeed');
+    } finally {
+      Date.now = origNow;
+    }
+  });
+
+  await test('WXSS avoids conflicting :focus double-border and protects :hover from host black repaint', () => {
+    const styleCss = inkRaw.match(/<style>([\s\S]*?)<\/style>/)[1];
+    assert.ok(!/\.ctrl-btn:focus\b/.test(styleCss), 'Do not style native :focus separately from managed focusIndex');
+    assert.ok(/\.mode-tab:hover\b/.test(styleCss), 'Explicit .mode-tab:hover override required');
+    assert.ok(/\.ctrl-btn:hover\b/.test(styleCss), 'Explicit .ctrl-btn:hover override required');
+    assert.ok(/\.ctrl-btn-focused:hover\b/.test(styleCss), 'Explicit .ctrl-btn-focused:hover override required');
   });
 
   await test('Touch tap handlers (selectMode, nextSample, toggleBargeIn) sync focusIndex & onLoad(query) works', () => {

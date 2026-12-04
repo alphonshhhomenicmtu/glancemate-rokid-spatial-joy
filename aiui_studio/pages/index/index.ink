@@ -42,10 +42,37 @@ const FOCUS_INDEX_SAMPLE = 4;
 const FOCUS_INDEX_BARGE = 5;
 const FOCUS_COUNT = 6; // 0..3: 4 modes, 4: 切换样本, 5: 暂停/恢复播报
 
+// Real Rokid Glasses capacitive temple touchpad burst-coalescing & bounce guards:
+// A single physical swipe along the capacitive temple strip can emit multiple
+// rapid ArrowDown/ArrowUp events (~30-250ms apart) plus finger-lift rebound.
+// Leading-edge acceptance with continuous-stream idle-gap suppression ensures
+// strictly 1 option step per physical swipe with zero unintended skips.
+const SWIPE_IDLE_GAP_MS = 300;
+const SWIPE_MIN_STEP_MS = 360;
+const SWIPE_REVERSE_COOLDOWN_MS = 220;
+const ENTER_COOLDOWN_MS = 220;
+const POST_ENTER_NAV_GUARD_MS = 200;
+const LAUNCH_ENTER_TAIL_MS = 450;
+
 function normalizeFocusIndex(index) {
   const parsed = Number.parseInt(String(index), 10);
   if (!Number.isFinite(parsed)) return 0;
   return ((parsed % FOCUS_COUNT) + FOCUS_COUNT) % FOCUS_COUNT;
+}
+
+function getFocusTargetName(focusIndex, paused) {
+  const norm = normalizeFocusIndex(focusIndex);
+  if (norm >= 0 && norm < MODE_DEFINITIONS.length) {
+    return MODE_DEFINITIONS[norm].shortLabel;
+  }
+  if (norm === FOCUS_INDEX_SAMPLE) return '切换样本';
+  return paused ? '恢复播报' : '暂停播报';
+}
+
+function buildFocusHint(focusIndex, paused) {
+  const norm = normalizeFocusIndex(focusIndex);
+  const target = getFocusTargetName(norm, paused);
+  return `焦点 ${norm + 1}/${FOCUS_COUNT} ${target} · 单击确认 · 返回退出`;
 }
 
 function buildTabs(activeIndex, focusIndex) {
@@ -83,6 +110,7 @@ function buildControlsState(modeIndex, sampleIndex, sampleCount, paused, focusIn
 
   return {
     focusIndex: normFocus,
+    hintText: buildFocusHint(normFocus, paused),
     tabs: buildTabs(modeIndex, normFocus),
     sampleBtnLabel: sampleFocused ? `▶ ${sampleBase}` : sampleBase,
     sampleBtnCls: sampleFocused ? 'ctrl-btn ctrl-btn-focused' : 'ctrl-btn',
@@ -184,16 +212,26 @@ export default {
   data: {
     ...INITIAL_VIEW,
     ready: false,
-    hintText: '滑触控条选模式/切换样本/暂停 · 单击确认 · 返回退出',
   },
 
   _bargeIn: createBargeInState(),
   _customQuery: null,
   _lastEnterAt: 0,
+  _lastNavEventAt: 0,
+  _lastNavStepAt: 0,
+  _lastNavDir: 0,
+  _shownAt: 0,
+  _enterDownSeen: false,
 
   onLoad(query) {
     this._bargeIn = createBargeInState();
     this._customQuery = null;
+    this._lastEnterAt = 0;
+    this._lastNavEventAt = 0;
+    this._lastNavStepAt = 0;
+    this._lastNavDir = 0;
+    this._shownAt = Date.now();
+    this._enterDownSeen = false;
 
     let rawInput = {};
     if (typeof query === 'string' && query.trim()) {
@@ -269,6 +307,8 @@ export default {
   },
 
   onShow() {
+    this._shownAt = Date.now();
+    this._enterDownSeen = false;
     console.log('[GlanceMate] Page onShow');
   },
 
@@ -349,6 +389,7 @@ export default {
   },
 
   activateFocused() {
+    this._resetNavGate();
     const focusIdx = normalizeFocusIndex(this.data.focusIndex);
     console.log(`[GlanceMate] Activate focused: index=${focusIdx}`);
     if (focusIdx >= 0 && focusIdx < MODE_DEFINITIONS.length) {
@@ -422,8 +463,75 @@ export default {
     );
   },
 
+  _resetNavGate() {
+    this._lastNavEventAt = 0;
+    this._lastNavStepAt = 0;
+    this._lastNavDir = 0;
+  },
+
+  _consumeTempleNav(dir, event) {
+    if (event && typeof event.preventDefault === 'function') {
+      event.preventDefault();
+    }
+    const now = Date.now();
+
+    if (event && event.repeat) {
+      if (dir === this._lastNavDir) {
+        this._lastNavEventAt = now;
+      }
+      console.log(`[GlanceMate] Swipe suppressed (repeat): dir=${dir}`);
+      return false;
+    }
+
+    // Filter stray swipe tick caused by fingertip lift immediately after Enter tap
+    if (this._lastEnterAt > 0 && now - this._lastEnterAt < POST_ENTER_NAV_GUARD_MS) {
+      console.log(
+        `[GlanceMate] Swipe suppressed (post-enter guard): dt=${now - this._lastEnterAt}ms`,
+      );
+      return false;
+    }
+
+    const gapSinceLastRaw = this._lastNavEventAt > 0 ? now - this._lastNavEventAt : Infinity;
+    const gapSinceLastStep = this._lastNavStepAt > 0 ? now - this._lastNavStepAt : Infinity;
+
+    if (this._lastNavDir === dir) {
+      // Continuous same-direction burst from one physical finger swipe:
+      // refresh raw timestamp so even a slow full-temple slide moves strictly 1 option.
+      this._lastNavEventAt = now;
+      if (gapSinceLastRaw < SWIPE_IDLE_GAP_MS || gapSinceLastStep < SWIPE_MIN_STEP_MS) {
+        console.log(
+          `[GlanceMate] Swipe suppressed (same-dir burst): dir=${dir} rawGap=${gapSinceLastRaw}ms stepGap=${gapSinceLastStep}ms`,
+        );
+        return false;
+      }
+    } else if (this._lastNavDir !== 0) {
+      // Opposite direction: suppress capacitive finger-lift rebound without extending burst window
+      if (gapSinceLastRaw < SWIPE_REVERSE_COOLDOWN_MS) {
+        console.log(
+          `[GlanceMate] Swipe suppressed (reverse bounce): dir=${dir} rawGap=${gapSinceLastRaw}ms`,
+        );
+        return false;
+      }
+      this._lastNavEventAt = now;
+    } else {
+      this._lastNavEventAt = now;
+    }
+
+    this._lastNavDir = dir;
+    this._lastNavStepAt = now;
+    if (dir > 0) {
+      this.focusNext();
+    } else {
+      this.focusPrev();
+    }
+    return true;
+  },
+
   onKeyDown(event) {
     const code = event && event.code ? event.code : '';
+    if (code === 'Enter') {
+      this._enterDownSeen = true;
+    }
     console.log('[GlanceMate] onKeyDown:', code);
   },
 
@@ -432,18 +540,12 @@ export default {
     console.log('[GlanceMate] onKeyUp:', code);
 
     if (code === 'ArrowDown' || code === 'ArrowRight') {
-      if (event && typeof event.preventDefault === 'function') {
-        event.preventDefault();
-      }
-      this.focusNext();
+      this._consumeTempleNav(1, event);
       return;
     }
 
     if (code === 'ArrowUp' || code === 'ArrowLeft') {
-      if (event && typeof event.preventDefault === 'function') {
-        event.preventDefault();
-      }
-      this.focusPrev();
+      this._consumeTempleNav(-1, event);
       return;
     }
 
@@ -451,8 +553,18 @@ export default {
       if (event && typeof event.preventDefault === 'function') {
         event.preventDefault();
       }
+      if (event && event.repeat) {
+        console.log('[GlanceMate] Enter suppressed (repeat)');
+        return;
+      }
       const now = Date.now();
-      if (now - this._lastEnterAt >= 150) {
+      // Ignore stray Enter keyup tail from the host launcher tap that opened this page
+      if (!this._enterDownSeen && this._shownAt > 0 && now - this._shownAt < LAUNCH_ENTER_TAIL_MS) {
+        console.log(`[GlanceMate] Enter suppressed (launch tail): dt=${now - this._shownAt}ms`);
+        return;
+      }
+      this._enterDownSeen = false;
+      if (now - this._lastEnterAt >= ENTER_COOLDOWN_MS) {
         this._lastEnterAt = now;
         this.activateFocused();
       }
@@ -650,15 +762,31 @@ export default {
   padding: 0 4px;
 }
 
+.mode-tab:hover {
+  border: 1px solid rgba(64, 255, 94, 0.24);
+  background-color: #000000;
+}
+
 .mode-tab-active {
-  border: 1px solid rgba(64, 255, 94, 0.72);
-  border-bottom: 2px solid #40ff5e;
-  background-color: rgba(64, 255, 94, 0.06);
+  border: 1px solid rgba(64, 255, 94, 0.48);
+  border-bottom: 2px solid rgba(64, 255, 94, 0.72);
+  background-color: #000000;
+}
+
+.mode-tab-active:hover {
+  border: 1px solid rgba(64, 255, 94, 0.48);
+  border-bottom: 2px solid rgba(64, 255, 94, 0.72);
+  background-color: #000000;
 }
 
 .mode-tab-focused {
   border: 2px solid #40ff5e;
-  background-color: rgba(64, 255, 94, 0.12);
+  background-color: rgba(64, 255, 94, 0.22);
+}
+
+.mode-tab-focused:hover {
+  border: 2px solid #40ff5e;
+  background-color: rgba(64, 255, 94, 0.22);
 }
 
 .mode-tab-text {
@@ -809,13 +937,13 @@ export default {
   padding: 0 8px;
 }
 
-.ctrl-btn:active {
-  background-color: rgba(64, 255, 94, 0.12);
-  border-color: #40ff5e;
+.ctrl-btn:hover {
+  border: 1px solid rgba(64, 255, 94, 0.48);
+  background-color: #000000;
 }
 
-.ctrl-btn:focus {
-  border-width: 2px;
+.ctrl-btn:active {
+  background-color: rgba(64, 255, 94, 0.22);
   border-color: #40ff5e;
 }
 
@@ -826,11 +954,25 @@ export default {
   background-color: rgba(64, 255, 94, 0.06);
 }
 
+.ctrl-btn-active:hover {
+  border-width: 1px;
+  border-style: dashed;
+  border-color: rgba(64, 255, 94, 0.72);
+  background-color: rgba(64, 255, 94, 0.06);
+}
+
 .ctrl-btn-focused {
   border-width: 2px;
   border-style: solid;
   border-color: #40ff5e;
-  background-color: rgba(64, 255, 94, 0.12);
+  background-color: rgba(64, 255, 94, 0.22);
+}
+
+.ctrl-btn-focused:hover {
+  border-width: 2px;
+  border-style: solid;
+  border-color: #40ff5e;
+  background-color: rgba(64, 255, 94, 0.22);
 }
 
 .ctrl-btn-text {
