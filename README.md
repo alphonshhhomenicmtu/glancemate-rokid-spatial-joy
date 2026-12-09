@@ -1,78 +1,83 @@
-# GlanceMate / 镜译通 — Rokid Spatial Joy 2026 AIUI Agent
+# 镜译通 GlanceMate - Rokid Spatial Joy 2026 AIUI Agent
 
-> **Voice-First AR Glasses Travel, Menu, Receipt & Tech-Sign Copilot**
-> Built for **Rokid Spatial Joy 2026 (AIUI Agent Track + Agora Conversational AI Special Prize)**.
+> **已通过 Rokid AIUI 应用商店审核上线（`v1.0.9` · 镜译通）**
+> 面向 Rokid 单绿色透明光学眼镜的纯端侧 AR HUD 随行智能体（AIUI 1.3.0 + FastAPI / Agora v2 参考后端）。
 
-Live repository: https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy
+- **公开源码仓库**：https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy
+- **免登录展示页与交互沙盘**：https://alphonshhhomenicmtu.github.io/glancemate-rokid-spatial-joy/
+- **工程验证状态**：`66/66` Python `pytest` 全绿 · `25/25` Rokid AIUI 端侧与镜腿防抖回归全绿 · `gitleaks` 全仓 `0` 密钥泄露
 
-Live Pages: https://alphonshhhomenicmtu.github.io/glancemate-rokid-spatial-joy/
+## 核心版本里程碑（v1.0.9 已上线）
 
-## Why GlanceMate Wins Both 70% Judge Quality & 30% Live User Invocations
+1. **纯端侧确定性引擎（AIUI 1.3.0，零外网阻塞）**：
+   - `aiui_studio/utils/engine.js` 在眼镜端离线完成意图路由、5 种旅行货币汇率换算、5 大过敏原 100% 召回拦截、多人小票 AA 算账、路牌下一步指引与 OBD-II / 硬件故障排查，首帧加载 `< 50ms`，无需任何外网 API Key。
+2. **实机镜腿触控防跳格稳定化（v1.0.9 硬件交互门控）**：
+   - 针对 Rokid 眼镜电容式镜腿触控条单次物理滑动易触发高频脉冲和抬指回弹的问题，`aiui_studio/pages/index/index.ink` 实现 **Leading-Edge 单步突发聚合防抖门控**（`300ms` 同向连续滑动静默窗口 + `360ms` 最小步长 + `220ms` 反向回弹过滤 + `repeat` / 开屏尾键 `450ms` / 单击后 `200ms` 抬指防误触），确保每次滑动严格步进 1 项、在 6 个交互控件（4 场景模式 +「切换样本」+「暂停/恢复播报」）间精准循环并同步显示 `焦点 1/6..6/6` 与 `▶ ` 高亮框。
+3. **5 大高频随行眼镜意图 + 单绿光学安全预算**：
+   - `menu_translate_price`：外文菜单速译 + `JPY/EUR/USD/GBP/THB -> CNY` 确定性换算 + 花生/海鲜贝类/麸质/猪肉（非清真）/乳制品忌口预警。
+   - `receipt_split_audit`：多币种小票明细核对、税费/小费抽取、多算差额告警与多人 AA 分摊（支持中英文自然语音人数抽取且不把语音指令误算作菜品行）。
+   - `sign_nav_brief`：机场/地铁/禁入标识速译与单句可执行方向指引。
+   - `tech_error_copilot`：免手持 OBD-II 与硬件错误码诊断（`P0300`、`E401`、`E502`、`OVERHEAT`）。
+   - `agora_voice_session`：语音打断（Barge-In）暂停/恢复播报与 Agora Conversational AI v2 `112` Turns Finished Webhook 适配。
+   - 严格单绿光波导 HUD 预算：每帧 `<= 4` 行、每行 `<= 36` 显示单位（`18` 汉字 / `36` ASCII）、TTS 口播 `< 25` 英文词 / `<= 12s`。
 
-1. **Ultra-High-Frequency Daily Glasses Intents (5-in-1)**:
-   - `menu_translate_price`: Instant foreign menu translation + FX conversion (`JPY/EUR/USD/GBP/THB -> CNY`) + **100%-recall allergen/dietary trap guard** (`peanut`, `shellfish`, `gluten`, `pork/non-halal`, `dairy`).
-   - `receipt_split_audit`: Multi-currency receipt line-item audit, tax/tip extraction, overcharge discrepancy detection, and AA split calculator.
-   - `sign_nav_brief`: Airport/subway/street sign fast translation + step-by-step voice guidance.
-   - `tech_error_copilot`: Hands-free hardware/OBD-II/server error-code diagnostic assistant (`P0300`, `E401`, `E502`, thermal).
-   - `agora_voice_session`: Agora Conversational AI v2 low-latency barge-in & `112` Turns Finished webhook adapter.
-2. **Strict AR Waveguide HUD Constraint Formatter**:
-   - Enforces `<= 4` lines per HUD frame, `<= 18` CJK chars or `<= 36` ASCII chars per line (`<= 36` display units), and `< 25` English words / `<= 12s` spoken TTS duration.
-3. **Zero-Secret Deterministic Offline Mode + Optional VLM/LLM Plug-in**:
-   - Runs 100% offline with zero API keys for judging & CI, and seamlessly plugs into any OpenAI-compatible VLM (`Qwen2.5-VL` / `Qwen3` via `VLM_BASE_URL`).
-
-## Quickstart
+## 一键本地验证（零密钥、全离线）
 
 ```bash
-cd /Users/mac/GENAI/agent-earn/domestic/rokid-spatial-joy-2026
+git clone https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy.git
+cd glancemate-rokid-spatial-joy
 
-# 1. Run automated test suite (0 secrets required)
+# 1. 运行 Python 后端与引擎回归测试（66/66 PASS）
 PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q
 
-# 2. Launch FastAPI backend + Interactive AR Waveguide HUD Simulator
+# 2. 运行 Rokid AIUI 1.3.0 端侧引擎与 v1.0.9 镜腿防抖自动化回归（25/25 PASS）
+node scripts/verify_aiui_v103.mjs
+
+# 3. 启动 FastAPI 后端与交互式单绿波导 HUD 模拟器
 python3 -m uvicorn src.main:app --host 127.0.0.1 --port 8000
-# Open http://127.0.0.1:8000/ in your browser
+# 浏览器打开 http://127.0.0.1:8000/
 ```
 
-## Cloud Run skill endpoint
+所有测试与离线模式默认启用 `GLANCEMATE_OFFLINE_MOCK=true`，`ROKID_SK`、`AGORA_APP_ID`、`AGORA_CUSTOMER_ID`、`AGORA_CUSTOMER_SECRET` 与 `VLM_API_KEY` 在 `src/config.py` 中默认为空字符串，不读取任何外部密钥。如需外接 OpenAI 兼容 VLM（如 `Qwen2.5-VL`），可通过环境变量注入 `VLM_BASE_URL`。
 
-`scripts/deploy_cloudrun_skill.sh` is a dry run. It does not call Google. `--deploy` publishes the Dockerfile to project `gold-hybrid-515711-d3`, region `us-central1`, service `glancemate-skill`, port `8080`, min instances `0`, and `GLANCEMATE_OFFLINE_MOCK=true`. It then prints the live `https://<host>/api/aiui/skill` URL. The script never reads or prints an API key.
+## 评审演示与在线展示（GitHub Pages）
+
+静态展示页：[`docs/index.html`](docs/index.html)（GitHub Pages 镜像），内置配音演示视频、三张单绿光波导 HUD 实拍截图与商店图标；点击 [`docs/demo-sandbox.html`](docs/demo-sandbox.html) 可免登录体验 7 个离线确定性场景与 `v1.0.9` 镜腿 6 焦点循环交互模拟器（零 CDN、零外部 API 调用）。
+
+| 文件 | 说明 |
+| --- | --- |
+| [`docs/demo-narrated-1080p.mp4`](docs/demo-narrated-1080p.mp4) | 配音演示视频，H.264 + AAC，1920x1080，30 fps，**50.500 s**，2.0 MB，响度 **-14.0 LUFS**。 |
+| [`docs/hud-menu-translate.png`](docs/hud-menu-translate.png) | 单绿波导 HUD 截图（1076x462）：`MENU_TRANSLATE_PRICE` 豚骨拉面 `JPY 1800 ≈ ¥86.40` + 麸质/猪肉预警。 |
+| [`docs/hud-receipt-split.png`](docs/hud-receipt-split.png) | 单绿波导 HUD 截图（1076x462）：`RECEIPT_SPLIT_AUDIT` `USD 24.00` 3 人 AA 与税费小费拆解。 |
+| [`docs/hud-allergen-alert.png`](docs/hud-allergen-alert.png) | 单绿波导 HUD 截图（1076x462）：`ALLERGEN_ALERT` 泰式炒河粉花生过敏拦截。 |
+| [`docs/demo-sandbox.html`](docs/demo-sandbox.html) | 独立静态评审沙盘：7 个离线引擎场景 + v1.0.9 镜腿 6 焦点防抖交互演示，无 CDN 依赖。 |
+| [`docs/store-icon-512.png`](docs/store-icon-512.png) | Rokid AIUI 商店自定义图标（512x512 RGB PNG）。 |
+
+## 可选云端 Skill 部署与静态导出
+
+### Cloud Run（可选参考后端）
+
+`scripts/deploy_cloudrun_skill.sh` 默认仅执行 dry-run 打印命令，不会调用云端服务。如需部署参考后端，请显式传入你自己的 `--project <your-gcp-project-id>` 与 `--deploy` 参数；脚本不读取也不打印任何密钥。
 
 ```bash
 scripts/deploy_cloudrun_skill.sh
-scripts/deploy_cloudrun_skill.sh --deploy
+scripts/deploy_cloudrun_skill.sh --project <your-gcp-project-id> --deploy
 ```
 
-## ModelScope static studio
+### ModelScope 静态空间导出
 
-`scripts/export_static_studio.sh` rewrites a local `dist-static/` from the docs showcase: `index.html`, the narrated mp4, the three HUD PNGs, the 512 icon, and a static `ms_deploy.json` (`sdk_type: static`, no port, no keys). Upload the files inside `dist-static/`, not the folder itself. `dist-static/` is a build output and is not committed. The source page in `docs/` is unchanged.
+`scripts/export_static_studio.sh` 会从 `docs/` 生成本地 `dist-static/` 静态发布包（含 `index.html`、`demo-sandbox.html`、配音视频、HUD 截图、512 图标与无密钥 `ms_deploy.json`），不修改 `docs/` 源文件。
 
 ```bash
 bash scripts/export_static_studio.sh
 ```
 
-Latest local run of that pytest command: **61 passed in 0.38s** (2026-11-28). No API key is read. `GLANCEMATE_OFFLINE_MOCK` defaults to true, and `ROKID_SK`, `AGORA_APP_ID`, `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET`, and `VLM_API_KEY` default to empty strings in `src/config.py`.
+## 目录结构
 
-## Showcase
-
-Static page: [`docs/index.html`](docs/index.html). On GitHub Pages (`/docs`), that page plays the narrated demo and shows the three HUD stills plus the store icon. Judges can open [`docs/demo-sandbox.html`](docs/demo-sandbox.html) from that page and click five offline HUD scenes. The sandbox is one HTML file, with no CDN and no API call.
-
-| File | What it is |
-| --- | --- |
-| [`docs/demo-narrated-1080p.mp4`](docs/demo-narrated-1080p.mp4) | Narrated demo. H.264 + AAC, 1920×1080, 30 fps, **50.500 s**, 2.0 MB, integrated loudness **−14.0 LUFS**. |
-| [`docs/hud-menu-translate.png`](docs/hud-menu-translate.png) | Waveguide still, 1076×462. `MENU_TRANSLATE_PRICE`: 豚骨拉面, `JPY 1800 ≈ ¥86.40`, gluten and pork warning. |
-| [`docs/hud-receipt-split.png`](docs/hud-receipt-split.png) | Waveguide still, 1076×462. `RECEIPT_SPLIT_AUDIT`: USD 24.00, ¥174.00, 3-person split, tax and tip. |
-| [`docs/hud-allergen-alert.png`](docs/hud-allergen-alert.png) | Waveguide still, 1076×462. Allergen alert: Pad Thai, peanut hit on satay. |
-| [`docs/demo-sandbox.html`](docs/demo-sandbox.html) | Static judge sandbox. Five scenes, frozen engine lines, no CDN. |
-| [`docs/store-icon-512.png`](docs/store-icon-512.png) | Store icon, 512×512 RGB PNG. |
-
-`docs/demo-1080p.mp4` is the earlier silent 60-second take. Use the narrated file as the store preview. Paste fields and the preview checklist are in `ROKID_STORE_SUBMISSION_KIT.md`.
-
-## Project Structure
-
-- `src/` — FastAPI AIUI Skill backend, intent router, FX/allergen/receipt engine, HUD formatter, Agora v2 adapter.
-- `web/` — Interactive dark-emerald AR waveguide HUD simulator with live line-budget & latency telemetry.
-- `aiui_studio/` — Ready-to-paste Rokid AIUI Studio project (`app.json`, `app.js`, `pages/index/index.ink`).
-- `tests/` — Automated regression and voice-intent suite. 61 tests, offline.
-- `docs/` — Narrated demo, three HUD PNGs, 512 icon, `index.html`, and `demo-sandbox.html` for GitHub Pages.
-- `DEPLOY_TO_AIUI_STUDIO.md` — Step-by-step Day-1 deployment guide for Rokid AIUI Store.
-- `.env.example` — blank credential slots. Do not commit a filled `.env`. `.gitignore` excludes `.env`, virtualenvs, `__pycache__`, and `.pytest_cache`.
+- `aiui_studio/`：已审核上线的 Rokid AIUI 1.3.0 纯端侧工程（`app.json`、`app.js`、`AGENTS.md`、`pages/index/index.ink`、`utils/engine.js`，版本 `1.0.9`）。
+- `src/`：FastAPI 参考后端、双语意图路由、FX/过敏原/小票审计引擎、4 行单绿 HUD 格式化器与 Agora v2 适配器。
+- `web/`：本地暗绿单绿波导 HUD 交互模拟器与实时行宽/耗时遥测面板。
+- `tests/`：Python 自动化回归与语音意图套件（`66/66 PASS`，全离线）。
+- `scripts/`：AIUI 端侧与镜腿防抖回归脚本（`verify_aiui_v103.mjs`，`25/25 PASS`）、静态导出脚本与 Cloud Run dry-run 脚本。
+- `docs/`：GitHub Pages 静态展示页、交互沙盘、配音视频、HUD 截图与商店图标。
+- `.env.example`：空白凭据占位模板；`.gitignore` 排除 `.env`、`dist-static/`、虚拟环境与缓存文件。

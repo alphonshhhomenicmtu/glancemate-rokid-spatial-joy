@@ -764,6 +764,20 @@ async function main() {
     }
   });
 
+  await test('Receipt voice split commands infer exact headcount without creating fake line items', () => {
+    for (const [utterance, expected] of [
+      ['Split this receipt between 4 people', 4],
+      ['Split this receipt between 4', 4],
+      ['split by 4', 4],
+      ['divide by 3', 3],
+    ]) {
+      const res = engine.auditReceipt(`Pasta $12.00\nSalad $8.00\nTotal $20.00\n${utterance}`);
+      assert.equal(res.splitCount, expected, `splitCount mismatch for "${utterance}"`);
+      assert.equal(res.itemsSum, 20.0, `itemsSum corrupted for "${utterance}"`);
+      assert.equal(res.discrepancy, 0.0, `false discrepancy for "${utterance}"`);
+    }
+  });
+
   console.log(`\nSummary: ${passed}/${passed + failed} checks passed.`);
   if (failed > 0) {
     console.error('Failures:', failures);

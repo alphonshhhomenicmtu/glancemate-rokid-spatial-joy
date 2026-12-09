@@ -233,7 +233,7 @@ def audit_receipt(text: str, split_count: Optional[int] = None) -> Dict[str, Any
     # Extract split count from text if not explicitly provided
     if split_count is None:
         m_split = re.search(
-            r"(?:split(?:\s+by|\s+between)?|divide\s+by|(\d+)\s*(?:people|persons|ways|个人|人分|人AA)|(\d+)\s*人)",
+            r"(?:split(?:\s+\w+){0,3}\s+(?:by|between)|divide(?:\s+\w+){0,3}\s+by)\s*(\d+)|(\d+)\s*(?:people|persons|ways|个人|人分|人AA|人)",
             text,
             re.IGNORECASE,
         )
@@ -250,15 +250,20 @@ def audit_receipt(text: str, split_count: Optional[int] = None) -> Dict[str, Any
     tip = 0.0
     explicit_total: Optional[float] = None
     items: List[Tuple[str, float]] = []
+    currency_token_re = re.compile(r"(?:JPY|EUR|USD|GBP|THB|CNY|RMB|€|\$|£|฿|¥|￥)", re.IGNORECASE)
+    split_cmd_re = re.compile(r"(?:\bsplit\b|\bdivide\b|(?<![A-Za-z])AA(?![A-Za-z])|平摊|人均|几个人分|每人)", re.IGNORECASE)
 
     for raw_line in re.split(r"[\n;]+", text):
         line = raw_line.strip()
         if not line:
             continue
+        # Skip pure voice split instructions (e.g. "Split by 4" / "Divide by 3") with no currency token
+        if split_cmd_re.search(line) and not currency_token_re.search(line) and not re.search(r"\btotal\b|合计|总计|实付|\btax\b|\btip\b", line, re.IGNORECASE):
+            continue
         m_num = re.search(r"([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*$", line)
         if not m_num:
             # Try finding currency + number inside line
-            m_num = re.search(r"(?:JPY|EUR|USD|GBP|THB|€|\$|£|฿|¥)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)", line, re.IGNORECASE)
+            m_num = re.search(r"(?:JPY|EUR|USD|GBP|THB|CNY|RMB|€|\$|£|฿|¥|￥)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)", line, re.IGNORECASE)
         if not m_num:
             continue
 
@@ -274,7 +279,7 @@ def audit_receipt(text: str, split_count: Optional[int] = None) -> Dict[str, Any
         elif re.search(r"\bsubtotal\b|小计", lower_line):
             continue
         else:
-            label = re.sub(r"(?:JPY|EUR|USD|GBP|THB|€|\$|£|฿|¥)?\s*[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?\s*$", "", line, flags=re.IGNORECASE).strip(" :-")
+            label = re.sub(r"(?:JPY|EUR|USD|GBP|THB|CNY|RMB|€|\$|£|฿|¥|￥)?\s*[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?\s*$", "", line, flags=re.IGNORECASE).strip(" :-")
             items.append((label or "Item", val))
 
     items_sum = round(sum(v for _, v in items), 2)

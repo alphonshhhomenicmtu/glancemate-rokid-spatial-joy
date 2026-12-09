@@ -82,6 +82,25 @@ def test_receipt_discrepancy_detection() -> None:
     assert res["discrepancy"] == 5.0
 
 
+@pytest.mark.parametrize("utterance,expected_split", [
+    ("Split this receipt between 4 people", 4),
+    ("Split this receipt between 4", 4),
+    ("split by 4", 4),
+    ("divide by 3", 3),
+    ("帮我算一下这张小票5个人AA每人多少钱", 5),
+])
+def test_receipt_split_count_inferred_without_fake_line_item(utterance: str, expected_split: int) -> None:
+    """Voice split commands must extract exact split count and never corrupt items_sum/discrepancy."""
+    combined = f"Pasta $12.00\nSalad $8.00\nTotal $20.00\n{utterance}"
+    res = audit_receipt(combined)
+    assert res["split_count"] == expected_split
+    assert res["items_sum"] == 20.0
+    assert res["total"] == 20.0
+    assert res["discrepancy"] == 0.0
+    assert res["per_person_orig"] == round(20.0 / expected_split, 2)
+
+
+
 @pytest.mark.parametrize("dish_text,expected_key", [
     ("Pad Thai with crushed peanut", "peanut"),
     ("Satay chicken skewers", "peanut"),

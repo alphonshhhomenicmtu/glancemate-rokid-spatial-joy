@@ -1,4 +1,6 @@
-# GlanceMate / 镜译通 — Rokid AIUI Store publication kit
+# GlanceMate / 镜译通 - Rokid AIUI Store publication kit
+
+> **Live Store Status (2026-12)**: Pure on-device Rokid AIUI 1.3.0 release **`v1.0.9` (`镜译通`)** is **approved live** on Rokid AIUI Store (`aiui_studio/app.js`, `aiui_studio/pages/index/index.ink`, `aiui_studio/utils/engine.js`, zero external backend host required, single-step temple swipe burst-coalescing across 6 cyclic controls; `66/66` pytest + `25/25` `node scripts/verify_aiui_v103.mjs` PASS). Historical v1.0.0 store-copy and Cloud Run notes are preserved below for reference.
 
 Turnkey paste pack for the Spatial Joy 2026 AIUI weekly board. Official store submission is the AIUI Studio review package: an AIX build plus 3 to 5 preview files uploaded in Build & Review (at least one image and one video). GitHub (https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy) is a supported way to import the project into Studio. It is not the store submission URL. GitHub Pages (https://alphonshhhomenicmtu.github.io/glancemate-rokid-spatial-joy/) is a preview mirror only. `STORE_SUBMISSION_COPY.md` is the longer bilingual brief. `DEPLOY_TO_AIUI_STUDIO.md` is the host-and-import sequence.
 
@@ -133,11 +135,12 @@ Steps:
 Command, from the repo root, no secrets:
 
 ```bash
-cd /Users/mac/GENAI/agent-earn/domestic/rokid-spatial-joy-2026
+cd glancemate-rokid-spatial-joy
 PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q
+node scripts/verify_aiui_v103.mjs
 ```
 
-Result on 2026-11-28, this machine: **61 passed**. `README.md` and `docs/index.html` cite **61/61**. Do not quote a slide clock in the form.
+Result on 2026-12-09: **66 passed** (`pytest`) + **25/25 checks passed** (`verify_aiui_v103.mjs`). `README.md` and `docs/index.html` cite **66/66** and **25/25**. Do not quote a slide clock in the form.
 
 | Check | Result |
 | --- | --- |

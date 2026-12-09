@@ -551,7 +551,7 @@ export function auditReceipt(text, explicitSplitCount = null) {
   let splitCount = explicitSplitCount;
   if (splitCount == null) {
     const mSplit = input.match(
-      /(?:split(?:\s+by|\s+between)?|divide\s+by)\s*(\d+)|(\d+)\s*(?:people|persons|ways|个人|人分|人AA|人)/i,
+      /(?:split(?:\s+\w+){0,3}\s+(?:by|between)|divide(?:\s+\w+){0,3}\s+by)\s*(\d+)|(\d+)\s*(?:people|persons|ways|个人|人分|人AA|人)/i,
     );
     if (mSplit) {
       const numStr = mSplit[1] || mSplit[2];
@@ -564,11 +564,16 @@ export function auditReceipt(text, explicitSplitCount = null) {
   let tip = 0;
   let explicitTotal = null;
   const items = [];
+  const currencyTokenRe = /(?:JPY|EUR|USD|GBP|THB|CNY|RMB|€|\$|£|฿|¥|￥)/i;
+  const splitCmdRe = /(?:\bsplit\b|\bdivide\b|(?<![A-Za-z])AA(?![A-Za-z])|平摊|人均|几个人分|每人)/i;
 
   const rawLines = input.split(/[\n;]+/);
   for (const rawLine of rawLines) {
     const line = rawLine.trim();
     if (!line) continue;
+    if (splitCmdRe.test(line) && !currencyTokenRe.test(line) && !/\btotal\b|合计|总计|实付|\btax\b|\btip\b/i.test(line)) {
+      continue;
+    }
 
     let mNum = line.match(/([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*$/);
     if (!mNum) {

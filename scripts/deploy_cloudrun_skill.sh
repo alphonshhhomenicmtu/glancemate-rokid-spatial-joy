@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Deploy GlanceMate to Cloud Run. Dry-run unless --deploy is passed.
 # No API keys, private keys, or service-account JSON are read or printed.
-# Project default is the free-credit GCP project. Override with --project or GCP_PROJECT.
+# Pass your target GCP project via --project or GCP_PROJECT before --deploy.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT="${GCP_PROJECT:-gold-hybrid-515711-d3}"
+PROJECT="${GCP_PROJECT:-your-gcp-project-id}"
 REGION="${CLOUD_RUN_REGION:-us-central1}"
 SERVICE="${CLOUD_RUN_SERVICE:-glancemate-skill}"
 PORT="8080"
@@ -76,8 +76,13 @@ printf '  %q' "${DEPLOY_CMD[@]}"
 printf '\n'
 
 if [[ "$DO_DEPLOY" -ne 1 ]]; then
-  echo "dry-run: Cloud Run was not called. Re-run with --deploy to publish and print the live /api/aiui/skill URL."
+  echo "dry-run: Cloud Run was not called. Re-run with --project <your-gcp-project-id> --deploy to publish and print the live /api/aiui/skill URL."
   exit 0
+fi
+
+if [[ "$PROJECT" == "your-gcp-project-id" ]]; then
+  echo "Refusing --deploy with placeholder project id. Pass --project <your-gcp-project-id> or set GCP_PROJECT." >&2
+  exit 2
 fi
 
 if ! command -v gcloud >/dev/null 2>&1; then
