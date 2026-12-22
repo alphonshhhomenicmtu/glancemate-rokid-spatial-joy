@@ -32,6 +32,7 @@
 <script setup>
 import {
   MODE_DEFINITIONS,
+  classifyIntent,
   createBargeInState,
   applyBargeInAction,
   evaluatePreset,
@@ -249,7 +250,7 @@ export default {
       input.input ||
       input.content ||
       '';
-    const utterance = typeof rawUtterance === 'string' ? rawUtterance.trim() : '';
+    let utterance = typeof rawUtterance === 'string' ? rawUtterance.trim() : '';
     const ocrText =
       typeof input.ocrText === 'string'
         ? input.ocrText.trim()
@@ -265,9 +266,17 @@ export default {
     let sampleCount = MODE_DEFINITIONS[0].samples.length;
     let sampleLabel = MODE_DEFINITIONS[0].samples[0].label;
 
+    // Consume transport commands once. Re-rendering must never replay a pause.
+    const action = classifyIntent(utterance);
+    if (action === 'barge_in_pause' || action === 'barge_in_resume') {
+      if (action === 'barge_in_pause') {
+        this._bargeIn = applyBargeInAction(this._bargeIn, 'barge_in');
+      }
+      utterance = '';
+    }
     if (utterance || ocrText) {
       this._customQuery = {
-        mode: typeof input.mode === 'string' ? input.mode : null,
+        mode: typeof input.mode === 'string' ? input.mode.toLowerCase() : null,
         utterance,
         ocrText,
         splitCount,
@@ -580,8 +589,7 @@ export default {
   },
 
   onVoiceWakeup(event) {
-    const kw = event && event.keyword ? String(event.keyword) : 'wakeup';
-    console.log('[GlanceMate] onVoiceWakeup:', kw);
+    // Both touch and voice wakeups interrupt playback without logging input.
     if (!this._bargeIn.paused) {
       this._bargeIn = applyBargeInAction(this._bargeIn, 'barge_in');
       this.renderCurrent(

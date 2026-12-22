@@ -90,36 +90,31 @@ const CN_DISH_CONTEXT = [
   '宫保', '鱼香', '麻婆', '回锅', '红烧', '糖醋', '小笼',
 ];
 
+const RESTRICTED_SIGN = /\b(?:no[\s-]*entry|do\s+not\s+enter|staff[\s-]*only)\b|禁止入内|非请勿入|禁止通行|员工专用|闲人免进/i;
 const SIGN_PATTERNS = [
   {
+    id: 'restricted_area',
+    pattern: RESTRICTED_SIGN,
+    zhTitle: '禁止通行',
+    enTitle: 'No entry',
+    zhSteps: '请勿进入，咨询工作人员',
+    enSteps: 'Stop. Ask staff for help.',
+  },
+  {
     id: 'airport_gate',
-    pattern: /terminal\s*2|\bt2\b|departures|boarding\s*gate|gate\s*([a-z0-9]+)|航站楼|登机口/i,
-    zhTitle: 'T2航站楼 / 登机口指引',
-    enTitle: 'T2 Departures & Gate',
-    zhSteps: '直行200m右转乘扶梯上2F安检',
-    enSteps: 'Walk 200m straight, right, up.',
-    zhNote: '核对登机牌与安检口指示灯',
-    enNote: 'Verify boarding pass at lane.',
+    pattern: /\bterminal\b|\bt\d+\b|departures|\bgate\b|航站楼|登机口/i,
+    zhTitle: '航站楼 / 登机口',
+    enTitle: 'Airport gate',
+    zhSteps: '核对登机牌与现场指示',
+    enSteps: 'Check your boarding pass.',
   },
   {
     id: 'metro_exit',
-    pattern: /exit\s*([a-z0-9]+)|出口|metro|subway|transfer|换乘|platform\s*(\d+)|站台/i,
-    zhTitle: '地铁站台 / 出口换乘',
-    enTitle: 'Subway Exit & Transfer',
-    zhSteps: '沿蓝线走80m下楼至2号站台',
-    enSteps: 'Follow blue line 80m to Plat 2.',
-    zhNote: '注意双向发车方向标识',
-    enNote: 'Confirm train bound on board.',
-  },
-  {
-    id: 'restricted_area',
-    pattern: /no\s*entry|do\s*not\s*enter|staff\s*only|禁止入内|非请勿入|禁止通行/i,
-    zhTitle: '禁止通行区域警示',
-    enTitle: 'Restricted: Staff Only',
-    zhSteps: '前方员工通道禁入，绕行左侧',
-    enSteps: 'Staff area ahead. Detour left.',
-    zhNote: '请沿绿色访客通道前行',
-    enNote: 'Follow green visitor signs.',
+    pattern: /\bexit\b|出口|metro|subway|transfer|换乘|\bplatform\b|站台/i,
+    zhTitle: '站台 / 出口',
+    enTitle: 'Platform / Exit',
+    zhSteps: '核对站台与现场指示',
+    enSteps: 'Check platform signs.',
   },
 ];
 
@@ -617,6 +612,8 @@ export function auditReceipt(text, explicitSplitCount = null) {
 
   return {
     currency,
+    hasCurrency: Boolean(detected.currency),
+    hasTotal: explicitTotal !== null,
     itemCount: items.length,
     itemsSum,
     tax: round2(tax),
@@ -640,44 +637,30 @@ export function analyzeRoadSign(utterance = '', ocrText = '', lang = 'zh') {
     }
   }
 
-  const gateMatch = combined.match(/gate\s*([a-z0-9]+)/i);
-  const exitMatch = combined.match(/exit\s*([a-z0-9]+)/i);
-  const platMatch = combined.match(/platform\s*(\d+)/i);
-
   const info = matched || {
     id: 'general_sign',
-    zhTitle: '路牌 / 方向标识速译',
-    enTitle: 'Sign & Route Brief',
-    zhSteps: '前方50米沿绿色主标识直行即可',
-    enSteps: 'Continue straight 50m on green sign.',
-    zhNote: '注意前方岔口指示牌',
-    enNote: 'Watch next junction directional sign.',
+    zhTitle: '方向未确认',
+    enTitle: 'Direction unknown',
+    zhSteps: '请重新对准路牌或询问',
+    enSteps: 'Rescan or ask for help.',
   };
-
-  let targetTag = '';
-  if (gateMatch) targetTag = `Gate ${gateMatch[1].toUpperCase()}`;
-  else if (exitMatch && platMatch) targetTag = `Exit ${exitMatch[1].toUpperCase()} / P${platMatch[1]}`;
-  else if (exitMatch) targetTag = `Exit ${exitMatch[1].toUpperCase()}`;
-  else if (platMatch) targetTag = `Platform ${platMatch[1]}`;
-
   const isRestricted = info.id === 'restricted_area';
+  const source = ocrText.trim() || utterance;
+  const targets = [];
+  if (!isRestricted) {
+    const target = /\b(gate|exit|platform)\s*([a-z]?\d{1,4}[a-z]?|[a-z])\b/gi;
+    let match;
+    while ((match = target.exec(source)) && targets.length < 2) {
+      const label = match[1][0].toUpperCase() + match[1].slice(1).toLowerCase();
+      targets.push(label + ' ' + match[2].toUpperCase());
+    }
+  }
+  const targetTag = targets.join(' / ');
   const badge = isRestricted ? '[WARN]' : '[NAV]';
   const severity = isRestricted ? 'warn' : 'info';
-
-  const rawLines =
-    lang === 'en'
-      ? [
-          `${badge} ${info.enTitle}`,
-          targetTag ? `Target: ${targetTag}` : info.enNote,
-          `Next: ${info.enSteps}`,
-          isRestricted ? 'Action: Detour left corridor' : 'Status: Clear route ahead',
-        ]
-      : [
-          `${badge} ${info.zhTitle}`,
-          targetTag ? `目标: ${targetTag}` : info.zhNote,
-          `下一步: ${info.zhSteps}`,
-          isRestricted ? '处置: 请勿入内，走左侧访客通道' : '状态: 路线清晰 | 抬头直视前行',
-        ];
+  const rawLines = lang === 'en'
+    ? [badge + ' ' + info.enTitle, targetTag, 'Next: ' + info.enSteps]
+    : [badge + ' ' + info.zhTitle, targetTag, '下一步: ' + info.zhSteps];
 
   const rawTts =
     lang === 'en'
@@ -766,11 +749,21 @@ export function analyzeMenuAndAllergens(
 ) {
   const combined = `${utterance} ${ocrText}`.trim();
   const detected = detectCurrencyAndAmount(combined);
-  const currency = detected.currency || 'JPY';
-  const amount = detected.amount != null ? detected.amount : 1500;
-  const cnyAmount = convertToCny(amount, currency);
-  const allergens = detectAllergens(combined, dietaryProfile);
+  const allergens = detectAllergens(ocrText.trim() || utterance, dietaryProfile);
   const dishZh = translateDishName(combined);
+  const { currency, amount } = detected;
+  if (!currency || !Number.isFinite(amount)) {
+    const retry = lang === 'en' ? 'Rescan price and currency.' : '请对准价格和币种重试';
+    const tags = allergens.map((a) => lang === 'en' ? a.en : a.zh).join('/');
+    const warning = lang === 'en' ? 'Price unknown' : '未识别价格';
+    return {
+      badge: '[WARN]',
+      severity: 'warn',
+      hud: formatHudFrame(['[WARN] ' + warning, retry, tags], [warning, tags, retry].join(' '), lang),
+      details: { currency: null, amount: null, cnyAmount: null, dishZh, allergens },
+    };
+  }
+  const cnyAmount = convertToCny(amount, currency);
 
   const fxUnit = currency === 'JPY' || currency === 'THB' ? 100 : 1;
   const fxSample = convertToCny(fxUnit, currency).toFixed(2);
@@ -786,12 +779,12 @@ export function analyzeMenuAndAllergens(
     const title = dishZh ? `${dishZh} | ${currency} ${amountStr}` : `Menu ${currency} ${amountStr}`;
     const priceLine = `FX: ${currency} ${amountStr} = CNY ${cnyAmount.toFixed(2)}`;
     const tags = allergens.slice(0, 3).map((a) => a.en).join('/');
-    const warnLine = hasAllergens ? `[WARN] Contains: ${tags}` : '[OK] No top-5 allergens';
+    const warnLine = hasAllergens ? `[WARN] Contains: ${tags}` : '[OK] Verify ingredients';
     const rateLine = `Rate: ${fxUnit}${currency}=CNY ${fxSample} | Offline`;
     rawLines = [title, priceLine, warnLine, rateLine];
     rawTts = hasAllergens
       ? `${amountStr} ${currency} is ${cnyAmount.toFixed(1)} CNY. Warning: ${tags}.`
-      : `${amountStr} ${currency} is ${cnyAmount.toFixed(1)} CNY. No common allergens.`;
+      : `${amountStr} ${currency} is ${cnyAmount.toFixed(1)} CNY. Check ingredients.`;
   } else {
     const title = dishZh || '菜品速译与汇算';
     const headline = `${title} | ${currency} ${amountStr} ≈ ¥${cnyAmount.toFixed(2)}`;
@@ -800,7 +793,7 @@ export function analyzeMenuAndAllergens(
     const rateLine = `汇率: ${fxUnit}${currency}=¥${fxSample} | 本地离线`;
     const actionLine = hasAllergens
       ? '建议: 确认配料或换无敏替代菜'
-      : '状态: 常见忌口安全 | 可放心点单';
+      : '请向店员核实配料';
     rawLines = [headline, warnLine, rateLine, actionLine];
     rawTts = hasAllergens
       ? `${title}，${amountStr}${currency}约合人民币${cnyAmount.toFixed(1)}元，注意含${tags}。`
@@ -829,9 +822,19 @@ export function analyzeReceiptSplit(
 ) {
   const combined = `${ocrText}\n${utterance}`.trim();
   const audit = auditReceipt(combined, splitCount);
+  if (!audit.hasCurrency || (!audit.itemCount && !audit.hasTotal) ||
+      ![audit.total, audit.totalCny, audit.discrepancy, audit.splitCount].every(Number.isFinite)) {
+    const retry = lang === 'en' ? 'Rescan total and currency.' : '请对准小票金额和币种重试';
+    return {
+      badge: '[WARN]', severity: 'warn',
+      hud: formatHudFrame(['[WARN]', retry], retry, lang),
+      details: { total: null, currency: null, splitCount: audit.splitCount },
+    };
+  }
+  const verified = audit.hasTotal && audit.itemCount > 0;
   const hasDiff = Math.abs(audit.discrepancy) >= 0.01;
-  const badge = hasDiff ? '[WARN]' : '[OK]';
-  const severity = hasDiff ? 'warn' : 'ok';
+  const badge = hasDiff || !verified ? '[WARN]' : '[OK]';
+  const severity = hasDiff || !verified ? 'warn' : 'ok';
 
   const fxUnit = audit.currency === 'JPY' || audit.currency === 'THB' ? 100 : 1;
   const fxSample = convertToCny(fxUnit, audit.currency).toFixed(2);
@@ -861,6 +864,13 @@ export function analyzeReceiptSplit(
     rawTts = `账单总计${audit.total.toFixed(2)}${audit.currency}，约合${audit.totalCny.toFixed(1)}元，${audit.splitCount}人AA每人${audit.perPersonCny.toFixed(1)}元。`;
   }
 
+  if (!verified) {
+    rawLines[3] = lang === 'en' ? '[WARN] Cannot verify total' : '[WARN] 缺少明细或合计，未核对';
+  }
+  if (!verified || hasDiff) {
+    rawLines.unshift(rawLines.pop());
+    rawTts = (lang === 'en' ? 'Check the bill. ' : '请核对账单。') + rawTts;
+  }
   return {
     badge,
     severity,
@@ -941,6 +951,7 @@ export function classifyIntent(utterance = '', ocrText = '') {
     return 'barge_in_resume';
   }
 
+  if (RESTRICTED_SIGN.test(combined)) return 'sign';
   const scores = { menu: 0, receipt: 0, sign: 0, tech: 0 };
 
   if (/\breceipt\b|\bbill\b|\binvoice\b|小票|账单|买单|结账|发票|明细/i.test(combined)) scores.receipt += 3.0;
@@ -980,15 +991,15 @@ export function buildPausedOverlay(baseResult, bargeInState, lang = 'zh') {
     lang === 'en'
       ? [
           '[PAUSED] Voice Barge-In Active',
-          `Held: ${savedHeadline}`,
-          `Interrupts: #${count} | Mic Standby`,
-          'Tap Enter / Resume to continue',
+          truncateLineToBudget(`Held: ${savedHeadline}`),
+          `Interrupts: #${count}`,
+          'Press Back to resume',
         ]
       : [
           '[PAUSED] 语音播报已打断暂停',
-          `挂起: ${savedHeadline}`,
-          `打断次数: #${count} | 端侧静默待命`,
-          '单击确认恢复播报 / 滑动切场景',
+          truncateLineToBudget(`挂起: ${savedHeadline}`),
+          `打断次数: #${count}`,
+          '按返回键恢复原内容',
         ];
 
   const rawTts =

@@ -227,6 +227,7 @@ def translate_dish_name(text: str) -> Optional[str]:
 def audit_receipt(text: str, split_count: Optional[int] = None) -> Dict[str, Any]:
     """Parse receipt line items, tax, tip/service charge, currency, and AA split."""
     currency, _ = detect_currency_and_amount(text)
+    has_currency = currency is not None
     if currency is None:
         currency = "USD"
 
@@ -293,6 +294,8 @@ def audit_receipt(text: str, split_count: Optional[int] = None) -> Dict[str, Any
 
     return {
         "currency": currency,
+        "has_currency": has_currency,
+        "has_total": explicit_total is not None,
         "item_count": len(items),
         "items_sum": items_sum,
         "tax": round(tax, 2),

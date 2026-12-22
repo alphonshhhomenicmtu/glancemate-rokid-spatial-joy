@@ -1,5 +1,8 @@
 """End-to-end FastAPI endpoint tests for GlanceMate / 镜译通."""
 
+from typing import Optional
+
+import pytest
 from fastapi.testclient import TestClient
 from src.main import app
 
@@ -35,6 +38,13 @@ def test_skill_menu_allergen_and_hud_budget() -> None:
     assert any(a["key"] == "peanut" for a in data["details"]["allergens"])
 
 
+@pytest.mark.parametrize("ocr,total", [("", None), ("Total 42", None), ("Total $0", 0), ("Tea $5", 5)])
+def test_unverified_receipt(ocr: str, total: Optional[int]) -> None:
+    data = client.post("/api/aiui/skill", json={"utterance": "小票2人AA", "ocr_text": ocr}).json()
+    assert data["details"]["total"] == total
+    assert data["hud"]["lines"][0].startswith("[WARN]")
+
+
 def test_skill_receipt_split_endpoint() -> None:
     """Verify receipt_split_audit endpoint computes exact AA split."""
     resp = client.post(
@@ -50,6 +60,33 @@ def test_skill_receipt_split_endpoint() -> None:
     assert data["intent"] == "receipt_split_audit"
     assert data["details"]["per_person_orig"] == 10.0
     assert data["hud"]["metrics"]["within_hud_budget"] is True
+
+
+@pytest.mark.parametrize("sign", ["Gate B12 STAFF ONLY", "Exit C NO ENTRY", "站台 禁止通行", "DO NOT ENTER"])
+def test_restricted_sign_wins_over_destination(sign: str) -> None:
+    data = client.post("/api/aiui/skill", json={"utterance": "机场出口怎么走", "ocr_text": sign}).json()
+    assert data["intent"] == "sign_nav_brief"
+    assert data["hud"]["lines"][0].startswith("[WARN]")
+    assert "请勿进入" in data["hud"]["tts_summary"]
+    assert "B12" not in str(data["hud"])
+    assert data["hud"]["metrics"]["within_hud_budget"]
+
+
+@pytest.mark.parametrize("sign,target", [("Terminal 4 Gate C9", "Gate C9"), ("Exit F Platform 7", "Exit F / Platform 7"), ("???", "方向未确认")])
+def test_sign_uses_observed_targets_only(sign: str, target: str) -> None:
+    data = client.post("/api/aiui/skill", json={"utterance": "路牌怎么走", "ocr_text": sign}).json()
+    assert target in " ".join(data["hud"]["lines"])
+    assert "直行" not in str(data["hud"])
+
+
+@pytest.mark.parametrize("text", ["", "peanut", "$" + "9" * 400])
+def test_menu_without_valid_price(text: str) -> None:
+    data = client.post("/api/aiui/skill", json={"utterance": "翻译菜单", "ocr_text": text}).json()
+    assert data["details"]["amount"] is None
+    assert data["details"]["cny_amount"] is None
+    assert "未识别价格" in data["hud"]["tts_summary"]
+    if text == "peanut":
+        assert "花生" in data["hud"]["tts_summary"]
 
 
 def test_skill_sign_nav_and_tech_error() -> None:

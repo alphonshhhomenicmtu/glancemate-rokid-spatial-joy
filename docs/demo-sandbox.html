@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>镜译通 GlanceMate · 评审交互沙盘（7 场景 + v1.0.9 镜腿焦点模拟）</title>
+  <title>镜译通 GlanceMate · 评审交互沙盘（8 场景 + v1.0.9 镜腿焦点模拟）</title>
   <link rel="icon" href="data:," />
   <style>
     :root { color-scheme: dark; --bg: #04140c; --card: #072016; --line: #134d32; --text: #e7fff2; --muted: #8fbfa8; --green: #00ff88; --warn: #ffb020; }
@@ -46,7 +46,7 @@
 <body>
   <main>
     <h1>镜译通 <span>GlanceMate</span></h1>
-    <p class="muted">Rokid Spatial Joy 2026 评审交互沙盘（v1.0.9 已审核上线）。内置 7 个确定性离线引擎场景（覆盖菜单汇算/过敏原、小票 AA、机场路牌与 OBD-II 故障码），并支持模拟实机镜腿 6 焦点循环切换。零 CDN、零外部 API 请求。</p>
+    <p class="muted">Rokid Spatial Joy 2026 评审交互沙盘（v1.0.9 已审核上线）。内置 8 个确定性离线引擎场景（覆盖菜单汇算/过敏原、小票 AA、机场路牌与 OBD-II 故障码），并支持模拟实机镜腿 6 焦点循环切换。零 CDN、零外部 API 请求。</p>
     <p class="muted"><a href="index.html">返回项目展示首页</a></p>
 
     <div class="scenes" role="tablist" aria-label="HUD 场景列表" id="scenes"></div>
@@ -88,8 +88,8 @@
         ocr: "豚骨拉面 ¥1800",
         intent: "menu_translate_price",
         fact: "JPY 1800 → CNY 86.40",
-        lines: ["菜品翻译与汇算", "JPY 1800 ≈ ¥86.40", "忌口预警: 麸质/小麦,含猪肉(非清真)"],
-        tts: "菜品翻译与汇算，1800JPY约合人民币86.4元，注意含麸质/小麦,含猪肉(非清真)。"
+        lines: ["菜品速译与汇算 | JPY 1800 ≈ ¥86.40","[WARN] 含麸质/小麦+猪肉(非清真)","汇率: 100JPY=¥4.80 | 本地离线","建议: 确认配料或换无敏替代菜"],
+        tts: "菜品速译与汇算，1800JPY约合人民币86.4元，注意含麸质/小麦+猪肉(非清真)。"
       },
       {
         modeIdx: 0,
@@ -99,8 +99,8 @@
         ocr: "宫保鸡丁 ¥48",
         intent: "menu_translate_price",
         fact: "CNY 48.00 → CNY 48.00",
-        lines: ["菜品翻译与汇算", "CNY 48 ≈ ¥48.00", "忌口预警: 花生"],
-        tts: "菜品翻译与汇算，48CNY约合人民币48.0元，注意含花生。"
+        lines: ["菜品速译与汇算 | CNY 48 ≈ ¥48.00","[WARN] 含花生","汇率: 1CNY=¥1.00 | 本地离线","建议: 确认配料或换无敏替代菜"],
+        tts: "菜品速译与汇算，48CNY约合人民币48.0元，注意含花生。"
       },
       {
         modeIdx: 1,
@@ -110,7 +110,7 @@
         ocr: "拉面 180\n饮料 100\n合计 ¥280",
         intent: "receipt_split_audit",
         fact: "CNY 280.00 · 3人 · ¥93.33 each",
-        lines: ["账单合计: CNY 280.00", "折合人民币: ¥280.00", "3人AA: CNY93.33/人(¥93.3)", "含税0.0 小费0.0"],
+        lines: ["账单合计: CNY 280.00 ≈ ¥280.00","3人AA: CNY93.33/人 (¥93.33)","税费 0.00 | 小费 0.00","[OK] 账目吻合 | 1CNY=¥1.00"],
         tts: "账单总计280.00CNY，约合280.0元，3人AA每人93.3元。"
       },
       {
@@ -121,8 +121,8 @@
         ocr: "Pad Thai with shrimp ฿280",
         intent: "menu_translate_price",
         fact: "THB 280 → CNY 58.80 · peanut + shellfish",
-        lines: ["泰式炒河粉", "THB 280 ≈ ¥58.80", "忌口预警: 花生,海鲜/贝类"],
-        tts: "泰式炒河粉，280THB约合人民币58.8元，注意含花生,海鲜/贝类。"
+        lines: ["泰式炒河粉 | THB 280 ≈ ¥58.80","[WARN] 含花生+海鲜/贝类","汇率: 100THB=¥21.00 | 本地离线","建议: 确认配料或换无敏替代菜"],
+        tts: "泰式炒河粉，280THB约合人民币58.8元，注意含花生+海鲜/贝类。"
       },
       {
         modeIdx: 0,
@@ -131,9 +131,9 @@
         say: "帮我翻译这个英文菜单多少钱",
         ocr: "Shrimp Tempura €24.50",
         intent: "menu_translate_price",
-        fact: "鲜虾天妇罗 · EUR 24.50 → CNY 192.32",
-        lines: ["鲜虾天妇罗", "EUR 24.5 ≈ ¥192.32", "忌口预警: 海鲜/贝类,麸质/小麦"],
-        tts: "鲜虾天妇罗，24.5EUR约合人民币192.3元，注意含海鲜/贝类,麸质/小麦。"
+        fact: "鲜虾天妇罗 · EUR 24.50 → CNY 192.33",
+        lines: ["鲜虾天妇罗 | EUR 24.5 ≈ ¥192.33","[WARN] 含海鲜/贝类+麸质/小麦","汇率: 1EUR=¥7.85 | 本地离线","建议: 确认配料或换无敏替代菜"],
+        tts: "鲜虾天妇罗，24.5EUR约合人民币192.3元，注意含海鲜/贝类+麸质/小麦。"
       },
       {
         modeIdx: 2,
@@ -142,9 +142,9 @@
         say: "这个机场路牌写的是去哪里",
         ocr: "Terminal 2 Departures -> Gate B12 Security",
         intent: "sign_nav_brief",
-        fact: "Gate B12 · 单句可执行指引",
-        lines: ["[NAV] T2航站楼 / 登机口指引", "目标: Gate B12", "下一步: 直行200m右转乘扶梯上2F安检", "状态: 路线清晰 | 抬头直视前行"],
-        tts: "T2航站楼与登机口指引：直行200米右转乘扶梯上2层安检。"
+        fact: "Gate B12 · 核对现场标识",
+        lines: ["[NAV] 航站楼 / 登机口","Gate B12","下一步: 核对登机牌与现场指示"],
+        tts: "航站楼 / 登机口：核对登机牌与现场指示"
       },
       {
         modeIdx: 3,
@@ -154,8 +154,19 @@
         ocr: "OBD-II P0300 Check Engine Misfire",
         intent: "tech_error_copilot",
         fact: "P0300 · 离线故障知识库",
-        lines: ["[ERR] P0300 发动机随机失火", "风险: 动力抖动 / 三元催化过热风险", "处置: 减速靠边，检查点火线圈与火花塞", "离线库: P0300/E401/E502/OVERHEAT"],
-        tts: "P0300 发动机随机失火，建议减速靠边，检查点火线圈与火花塞。"
+        lines: ["[ERR] P0300 发动机随机失火","风险: 动力抖动 / 三元催化过热风险","处置: 减速靠边，检查点火线圈与火花塞","离线库: P0300/E401/E502/OVERHEAT"],
+        tts: "P0300 发动机随机失火，建议：减速靠边，检查点火线圈与火花塞"
+      },
+      {
+        modeIdx: 2,
+        modeCode: "03/04 SIGN",
+        label: "8 · 登机口旁的禁行标识",
+        say: "登机口怎么走",
+        ocr: "Gate B12 STAFF ONLY",
+        intent: "sign_nav_brief",
+        fact: "禁行优先 · 不推测绕行路线",
+        lines: ["[WARN] 禁止通行","下一步: 请勿进入，咨询工作人员"],
+        tts: "禁止通行：请勿进入，咨询工作人员"
       }
     ];
     var MODE_DEFAULT_SCENE = [0, 2, 5, 6];
@@ -224,7 +235,7 @@
       lensStateEl.textContent = paused ? "PAUSED · BARGE-IN" : "LIVE · 4L MAX";
       lensEl.replaceChildren();
       var displayLines = paused
-        ? ["[PAUSED] 播报已打断暂停", "当前模式: " + scene.modeCode, "操作: 单击恢复播报或按返回继续", "状态: 等待下一次语音或镜腿输入"]
+        ? ["[PAUSED] 播报已打断暂停", "当前模式: " + scene.modeCode, "操作: 按返回键恢复原内容", "状态: 等待下一次语音或镜腿输入"]
         : scene.lines;
       for (var i = 0; i < displayLines.length; i++) lensEl.appendChild(paintLine(displayLines[i]));
       document.getElementById("say").textContent = "语音输入: " + scene.say;
@@ -246,7 +257,10 @@
         show(MODE_DEFAULT_SCENE[focusIndex], false);
       } else if (focusIndex === 4) {
         paused = false;
-        show((activeIndex + 1) % SCENES.length, false);
+        var next = activeIndex;
+        do { next = (next + 1) % SCENES.length; }
+        while (SCENES[next].modeIdx !== SCENES[activeIndex].modeIdx);
+        show(next, false);
       } else {
         paused = !paused;
         show(activeIndex, false);
@@ -269,6 +283,10 @@
     document.getElementById("btn-next").addEventListener("click", function () { moveFocus(1); });
     document.getElementById("btn-enter").addEventListener("click", activateFocus);
     document.addEventListener("keydown", function (ev) {
+      if (ev.repeat && /^(ArrowDown|ArrowRight|ArrowUp|ArrowLeft|Enter|Backspace)$/.test(ev.key)) {
+        ev.preventDefault();
+        return;
+      }
       if (ev.key === "ArrowDown" || ev.key === "ArrowRight") { ev.preventDefault(); moveFocus(1); }
       else if (ev.key === "ArrowUp" || ev.key === "ArrowLeft") { ev.preventDefault(); moveFocus(-1); }
       else if (ev.key === "Enter" && document.activeElement === document.body) { ev.preventDefault(); activateFocus(); }

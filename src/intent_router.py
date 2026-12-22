@@ -49,6 +49,9 @@ _INTENT_PATTERNS: Dict[IntentType, List[Tuple[str, float]]] = {
 }
 
 
+RESTRICTED_SIGN = re.compile(r"\b(?:no[\s-]*entry|do\s+not\s+enter|staff[\s-]*only)\b|禁止入内|非请勿入|禁止通行|员工专用|闲人免进", re.IGNORECASE)
+
+
 def detect_language(utterance: str, ocr_text: Optional[str] = None) -> str:
     """Detect whether the user prefers Chinese ('zh') or English ('en')."""
     sample = utterance or ""
@@ -65,6 +68,11 @@ def detect_language(utterance: str, ocr_text: Optional[str] = None) -> str:
 def classify_intent(utterance: str, ocr_text: Optional[str] = None) -> Tuple[IntentType, float]:
     """Classify a bilingual voice utterance (+ optional OCR context) into one of 5 intents."""
     text = f"{utterance} {ocr_text or ''}".strip()
+    if RESTRICTED_SIGN.search(text):
+        for pattern, _ in _INTENT_PATTERNS[IntentType.AGORA_VOICE_SESSION]:
+            if re.search(pattern, utterance, re.I):
+                return IntentType.AGORA_VOICE_SESSION, 0.99
+        return IntentType.SIGN_NAV_BRIEF, 0.99
     utterance_lower = utterance.lower()
     combined_lower = text.lower()
 

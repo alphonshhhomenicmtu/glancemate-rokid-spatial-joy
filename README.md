@@ -5,12 +5,12 @@
 
 - **公开源码仓库**：https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy
 - **免登录展示页与交互沙盘**：https://alphonshhhomenicmtu.github.io/glancemate-rokid-spatial-joy/
-- **工程验证状态**：`66/66` Python `pytest` 全绿 · `25/25` Rokid AIUI 端侧与镜腿防抖回归全绿 · `gitleaks` 全仓 `0` 密钥泄露
+- **本地回归状态（未发布）**：`80/80` Python `pytest` 全绿 · `34/34` Rokid AIUI 端侧与镜腿防抖回归全绿 · `gitleaks` 全仓 `0` 密钥泄露
 
 ## 核心版本里程碑（v1.0.9 已上线）
 
 1. **纯端侧确定性引擎（AIUI 1.3.0，零外网阻塞）**：
-   - `aiui_studio/utils/engine.js` 在眼镜端离线完成意图路由、5 种旅行货币汇率换算、5 大过敏原 100% 召回拦截、多人小票 AA 算账、路牌下一步指引与 OBD-II / 硬件故障排查，首帧加载 `< 50ms`，无需任何外网 API Key。
+   - `aiui_studio/utils/engine.js` 在眼镜端离线完成意图路由、5 种旅行货币汇率换算、5 类忌口关键词提示、多人小票 AA 算账、路牌下一步指引与 OBD-II / 硬件故障排查，本地预设引擎回归阈值 `< 50ms`，无需任何外网 API Key。
 2. **实机镜腿触控防跳格稳定化（v1.0.9 硬件交互门控）**：
    - 针对 Rokid 眼镜电容式镜腿触控条单次物理滑动易触发高频脉冲和抬指回弹的问题，`aiui_studio/pages/index/index.ink` 实现 **Leading-Edge 单步突发聚合防抖门控**（`300ms` 同向连续滑动静默窗口 + `360ms` 最小步长 + `220ms` 反向回弹过滤 + `repeat` / 开屏尾键 `450ms` / 单击后 `200ms` 抬指防误触），确保每次滑动严格步进 1 项、在 6 个交互控件（4 场景模式 +「切换样本」+「暂停/恢复播报」）间精准循环并同步显示 `焦点 1/6..6/6` 与 `▶ ` 高亮框。
 3. **5 大高频随行眼镜意图 + 单绿光学安全预算**：
@@ -27,10 +27,10 @@
 git clone https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy.git
 cd glancemate-rokid-spatial-joy
 
-# 1. 运行 Python 后端与引擎回归测试（66/66 PASS）
+# 1. 运行 Python 后端与引擎回归测试（80/80 PASS）
 PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q
 
-# 2. 运行 Rokid AIUI 1.3.0 端侧引擎与 v1.0.9 镜腿防抖自动化回归（25/25 PASS）
+# 2. 运行 Rokid AIUI 1.3.0 端侧引擎与 v1.0.9 镜腿防抖自动化回归（34/34 PASS）
 node scripts/verify_aiui_v103.mjs
 
 # 3. 启动 FastAPI 后端与交互式单绿波导 HUD 模拟器
@@ -42,7 +42,7 @@ python3 -m uvicorn src.main:app --host 127.0.0.1 --port 8000
 
 ## 评审演示与在线展示（GitHub Pages）
 
-静态展示页：[`docs/index.html`](docs/index.html)（GitHub Pages 镜像），内置配音演示视频、三张单绿光波导 HUD 实拍截图与商店图标；点击 [`docs/demo-sandbox.html`](docs/demo-sandbox.html) 可免登录体验 7 个离线确定性场景与 `v1.0.9` 镜腿 6 焦点循环交互模拟器（零 CDN、零外部 API 调用）。
+静态展示页：[`docs/index.html`](docs/index.html)（GitHub Pages 镜像），内置配音演示视频、三张单绿光波导 HUD 实拍截图与商店图标；点击 [`docs/demo-sandbox.html`](docs/demo-sandbox.html) 可免登录体验 8 个离线确定性场景与 `v1.0.9` 镜腿 6 焦点循环交互模拟器（零 CDN、零外部 API 调用）。
 
 | 文件 | 说明 |
 | --- | --- |
@@ -50,7 +50,7 @@ python3 -m uvicorn src.main:app --host 127.0.0.1 --port 8000
 | [`docs/hud-menu-translate.png`](docs/hud-menu-translate.png) | 单绿波导 HUD 截图（1076x462）：`MENU_TRANSLATE_PRICE` 豚骨拉面 `JPY 1800 ≈ ¥86.40` + 麸质/猪肉预警。 |
 | [`docs/hud-receipt-split.png`](docs/hud-receipt-split.png) | 单绿波导 HUD 截图（1076x462）：`RECEIPT_SPLIT_AUDIT` `USD 24.00` 3 人 AA 与税费小费拆解。 |
 | [`docs/hud-allergen-alert.png`](docs/hud-allergen-alert.png) | 单绿波导 HUD 截图（1076x462）：`ALLERGEN_ALERT` 泰式炒河粉花生过敏拦截。 |
-| [`docs/demo-sandbox.html`](docs/demo-sandbox.html) | 独立静态评审沙盘：7 个离线引擎场景 + v1.0.9 镜腿 6 焦点防抖交互演示，无 CDN 依赖。 |
+| [`docs/demo-sandbox.html`](docs/demo-sandbox.html) | 独立静态评审沙盘：8 个离线引擎场景 + v1.0.9 镜腿 6 焦点键盘交互演示，无 CDN 依赖。 |
 | [`docs/store-icon-512.png`](docs/store-icon-512.png) | Rokid AIUI 商店自定义图标（512x512 RGB PNG）。 |
 
 ## 可选云端 Skill 部署与静态导出
@@ -77,7 +77,7 @@ bash scripts/export_static_studio.sh
 - `aiui_studio/`：已审核上线的 Rokid AIUI 1.3.0 纯端侧工程（`app.json`、`app.js`、`AGENTS.md`、`pages/index/index.ink`、`utils/engine.js`，版本 `1.0.9`）。
 - `src/`：FastAPI 参考后端、双语意图路由、FX/过敏原/小票审计引擎、4 行单绿 HUD 格式化器与 Agora v2 适配器。
 - `web/`：本地暗绿单绿波导 HUD 交互模拟器与实时行宽/耗时遥测面板。
-- `tests/`：Python 自动化回归与语音意图套件（`66/66 PASS`，全离线）。
-- `scripts/`：AIUI 端侧与镜腿防抖回归脚本（`verify_aiui_v103.mjs`，`25/25 PASS`）、静态导出脚本与 Cloud Run dry-run 脚本。
+- `tests/`：Python 自动化回归与语音意图套件（`80/80 PASS`，全离线）。
+- `scripts/`：AIUI 端侧与镜腿防抖回归脚本（`verify_aiui_v103.mjs`，`34/34 PASS`）、静态导出脚本与 Cloud Run dry-run 脚本。
 - `docs/`：GitHub Pages 静态展示页、交互沙盘、配音视频、HUD 截图与商店图标。
 - `.env.example`：空白凭据占位模板；`.gitignore` 排除 `.env`、`dist-static/`、虚拟环境与缓存文件。

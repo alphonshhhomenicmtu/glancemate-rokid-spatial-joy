@@ -1,5 +1,6 @@
 """Skill handlers for all 5 GlanceMate smart-glasses intents + optional VLM plug-in."""
 
+import math
 import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -15,7 +16,7 @@ from .fx_and_allergen import (
     translate_dish_name,
 )
 from .hud_formatter import format_hud_frame
-from .intent_router import classify_intent, detect_language
+from .intent_router import RESTRICTED_SIGN, classify_intent, detect_language
 from .models import (
     AIUISkillRequest,
     AIUISkillResponse,
@@ -29,30 +30,30 @@ from .models import (
 # Concise sign/transit/airport translation knowledge base for offline deterministic mode
 _SIGN_PATTERNS: List[Tuple[str, Dict[str, Any]]] = [
     (
-        r"terminal\s*2|t2|departures|boarding\s*gate|gate\s*([a-z0-9]+)",
+        RESTRICTED_SIGN.pattern,
         {
-            "zh_title": "T2航站楼 / 登机口指引",
-            "en_title": "T2 Departures & Gate",
-            "zh_steps": "直行200米右转，乘扶梯上2层安检",
-            "en_steps": "Walk 200m straight, turn right, escalator up to Security.",
+            "zh_title": "[WARN] 禁止通行",
+            "en_title": "[WARN] No entry",
+            "zh_steps": "请勿进入，咨询工作人员",
+            "en_steps": "Stop. Ask staff for help.",
         },
     ),
     (
-        r"exit\s*([a-z0-9]+)|出口|metro|subway|transfer|换乘|platform\s*(\d+)",
+        r"\bterminal\b|\bt\d+\b|departures|\bgate\b|航站楼|登机口",
         {
-            "zh_title": "地铁站台 / 出口换乘",
-            "en_title": "Subway Exit & Transfer",
-            "zh_steps": "沿地面蓝线走80米，下楼到2号站台",
-            "en_steps": "Follow blue floor line 80m, stairs down to Platform 2.",
+            "zh_title": "航站楼 / 登机口",
+            "en_title": "Airport gate",
+            "zh_steps": "核对登机牌与现场指示",
+            "en_steps": "Check your boarding pass.",
         },
     ),
     (
-        r"no\s*entry|do\s*not\s*enter|staff\s*only|禁止入内|非请勿入",
+        r"\bexit\b|出口|metro|subway|transfer|换乘|\bplatform\b|站台",
         {
-            "zh_title": "禁止通行区域",
-            "en_title": "Restricted: Staff Only",
-            "zh_steps": "前方员工通道禁入，请绕行左侧",
-            "en_steps": "Restricted staff area ahead. Take the left corridor.",
+            "zh_title": "站台 / 出口",
+            "en_title": "Platform / Exit",
+            "zh_steps": "核对站台与现场指示",
+            "en_steps": "Check platform signs.",
         },
     ),
 ]
@@ -124,12 +125,20 @@ async def _optional_vlm_enrich(
 def _handle_menu_translate_price(req: AIUISkillRequest, lang: str) -> Tuple[HUDFrame, Dict[str, Any]]:
     combined = f"{req.utterance} {req.ocr_text or ''}".strip()
     currency, amount = detect_currency_and_amount(combined)
-    if currency is None or amount is None:
-        currency, amount = "JPY", 1500.0
-    cny = convert_to_cny(amount, currency)
-
-    allergens = detect_allergens(combined, req.dietary_profile)
+    allergens = detect_allergens((req.ocr_text or "").strip() or req.utterance, req.dietary_profile)
     dish_zh = translate_dish_name(combined)
+    if currency is None or amount is None or not math.isfinite(amount):
+        warning = "未识别价格" if lang == "zh" else "Price unknown"
+        retry = "请对准价格和币种重试" if lang == "zh" else "Rescan price and currency."
+        tags = "/".join(a[lang] for a in allergens)
+        lines = [f"[WARN] {warning}", retry]
+        if tags:
+            lines.append(tags)
+        return format_hud_frame(lines, f"{warning} {tags} {retry}", lang=lang), {
+            "currency": None, "amount": None, "cny_amount": None,
+            "dish_zh": dish_zh, "allergens": allergens,
+        }
+    cny = convert_to_cny(amount, currency)
 
     if lang == "zh":
         title = dish_zh or "菜品翻译与汇算"
@@ -167,6 +176,12 @@ def _handle_menu_translate_price(req: AIUISkillRequest, lang: str) -> Tuple[HUDF
 def _handle_receipt_split_audit(req: AIUISkillRequest, lang: str) -> Tuple[HUDFrame, Dict[str, Any]]:
     combined = f"{req.ocr_text or ''}\n{req.utterance}".strip()
     audit = audit_receipt(combined, split_count=req.split_count)
+    if (not audit["has_currency"] or not (audit["item_count"] or audit["has_total"])
+            or not all(math.isfinite(v) for v in audit.values() if isinstance(v, float))):
+        retry = "请对准小票金额和币种重试" if lang == "zh" else "Rescan total and currency."
+        return format_hud_frame(["[WARN]", retry], retry, lang=lang), {
+            "total": None, "currency": None, "split_count": audit["split_count"],
+        }
     cur = audit["currency"]
     total = audit["total"]
     total_cny = audit["total_cny"]
@@ -191,6 +206,10 @@ def _handle_receipt_split_audit(req: AIUISkillRequest, lang: str) -> Tuple[HUDFr
         ]
         tts = f"Total is {total:.2f} {cur}, {total_cny:.1f} CNY. Split {split_n} ways is {pp_cny:.1f} CNY each."
 
+    if not (audit["item_count"] and audit["has_total"]) or audit["discrepancy"]:
+        warning = "请核对账单" if lang == "zh" else "Check the bill"
+        lines.insert(0, f"[WARN] {warning}")
+        tts = f"{warning}. {tts}"
     return format_hud_frame(lines, tts, lang=lang), audit
 
 
@@ -206,8 +225,8 @@ def _handle_sign_nav_brief(req: AIUISkillRequest, lang: str) -> Tuple[HUDFrame, 
         matched = {
             "zh_title": "路牌/标识速译",
             "en_title": "Sign & Route Brief",
-            "zh_steps": "前方50米按绿色指示牌直行即可",
-            "en_steps": "Continue straight 50m following the main green sign.",
+            "zh_steps": "方向未确认，请重新对准路牌",
+            "en_steps": "Direction unknown. Rescan the sign.",
         }
 
     if lang == "zh":
@@ -217,6 +236,15 @@ def _handle_sign_nav_brief(req: AIUISkillRequest, lang: str) -> Tuple[HUDFrame, 
         lines = [matched["en_title"], matched["en_steps"]]
         tts = f"{matched['en_title']}. {matched['en_steps']}"
 
+    targets = []
+    if not RESTRICTED_SIGN.search(combined):
+        source = (req.ocr_text or "").strip() or req.utterance
+        for match in re.finditer(r"\b(gate|exit|platform)\s*([a-z]?\d{1,4}[a-z]?|[a-z])\b", source, re.I):
+            targets.append(f"{match[1].title()} {match[2].upper()}")
+            if len(targets) == 2:
+                break
+    if targets:
+        lines.insert(1, " / ".join(targets))
     return format_hud_frame(lines, tts, lang=lang), {"navigation": matched}
 
 

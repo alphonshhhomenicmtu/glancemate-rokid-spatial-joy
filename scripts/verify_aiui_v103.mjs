@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -776,6 +777,125 @@ async function main() {
       assert.equal(res.itemsSum, 20.0, `itemsSum corrupted for "${utterance}"`);
       assert.equal(res.discrepancy, 0.0, `false discrepancy for "${utterance}"`);
     }
+  });
+
+  await test('Restricted signs override destinations and suppress routing advice', () => {
+    for (const ocrText of ['Gate B12 STAFF ONLY', 'Exit C NO ENTRY', '站台 禁止通行', 'DO NOT ENTER', 'Gate 3 Staff\nOnly']) {
+      const res = engine.evaluateQuery({ utterance: '出口怎么走', ocrText });
+      assert.equal(res.badge, '[WARN]');
+      assert.equal(res.details.restricted, true);
+      assert.equal(res.details.targetTag, null);
+      assert.match(res.hud.ttsSummary, /请勿进入/);
+      assert.ok(res.hud.metrics.withinHudBudget);
+    }
+  });
+
+  await test('Sign targets follow OCR without invented distances or false identifiers', () => {
+    for (const [ocrText, expected] of [
+      ['Terminal 4 Gate C9', 'Gate C9'], ['Exit F Platform 7', 'Exit F / Platform 7'],
+      ['Exit only', null], ['Gateway', null], ['???', null],
+    ]) {
+      const res = engine.evaluateQuery({ utterance: 'Which way to Gate B12?', ocrText });
+      assert.equal(res.details.targetTag, expected);
+      assert.doesNotMatch(JSON.stringify(res.hud), /T2|\d+m\b|Clear route|B12/);
+    }
+  });
+
+  await test('Missing prices prompt rescans and keep ingredient warnings', () => {
+    for (const ocrText of ['', 'peanut', '$' + '9'.repeat(400)]) {
+      const res = engine.evaluateQuery({ utterance: '翻译菜单', ocrText });
+      assert.equal(res.details.cnyAmount, null);
+      assert.equal(res.badge, '[WARN]');
+      assert.match(res.hud.ttsSummary, /未识别价格/);
+      if (ocrText === 'peanut') assert.match(res.hud.ttsSummary, /花生/);
+    }
+  });
+
+  await test('Menu questions do not count as observed ingredients, zero remains valid', () => {
+    const res = engine.evaluateQuery({ utterance: '这道菜有花生吗', ocrText: 'Rice $0' });
+    assert.equal(res.details.amount, 0);
+    assert.deepEqual(res.details.allergens, []);
+    assert.match(res.hud.lines.join(' '), /核实配料/);
+  });
+
+  await test('Pause and resume commands are consumed once across redraws', () => {
+    for (const command of ['停一下', 'pause', '继续播报', 'resume']) {
+      const page = createPageInstance();
+      page.onLoad({ data: { mode: 'SIGN', utterance: command, ocr_text: 'Gate B12' } });
+      assert.equal(page.data.paused, ['停一下', 'pause'].includes(command));
+      if (page.data.paused) page.onKeyUp({ code: 'Backspace' });
+      assert.equal(page.data.badge, '[NAV]');
+      assert.equal(page.data.modeIndex, 2);
+      assert.ok(page.data.hudLines.some(line => line.text.includes('B12')));
+      page.toggleBargeIn();
+      assert.equal(page.data.badge, '[PAUSED]');
+      page.toggleBargeIn();
+      assert.equal(page.data.badge, '[NAV]');
+    }
+  });
+
+  await test('Repeated wakeups preserve live query, focus and visible resume hint', () => {
+    const page = createPageInstance();
+    page.onLoad({ utterance: '翻译菜单', ocrText: 'Tonkotsu Ramen ¥1800' });
+    page.setFocus(4);
+    const original = structuredClone(page.data.hudLines);
+    for (const keyword of ['乐奇', 'Hi Rokid', 'clickAiAssist']) page.onVoiceWakeup({ keyword });
+    assert.equal(page._bargeIn.interruptedCount, 1);
+    assert.match(page.data.hudLines.at(-1).text, /返回/);
+    page.onKeyUp({ code: 'Backspace' });
+    assert.deepEqual(page.data.hudLines, original);
+    assert.equal(page.data.focusIndex, 4);
+  });
+
+  await test('Missing receipt evidence never yields a verified zero-dollar bill', () => {
+    for (const [ocrText, total] of [['', null], ['Total 42', null], ['Total $0', 0], ['Tea $5', 5]]) {
+      const res = engine.evaluateQuery({ utterance: '小票2人AA', ocrText });
+      assert.equal(res.details.total, total);
+      assert.match(res.hud.lines[0], /^\[WARN\]/);
+      assert.doesNotMatch(res.hud.lines.join(' '), /账目吻合/);
+    }
+  });
+
+  function loadSandbox() {
+    const html = fs.readFileSync(path.join(REPO_ROOT, 'docs/demo-sandbox.html'), 'utf8');
+    const element = () => ({ appendChild() {}, setAttribute() {}, replaceChildren() {}, addEventListener() {} });
+    const document = { createElement: element, createTextNode: element, getElementById: element,
+      body: {}, addEventListener(name, fn) { this[name] = fn; } };
+    document.activeElement = document.body;
+    const context = { document };
+    vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], context, { timeout: 1000 });
+    return context;
+  }
+
+  await test('All eight offline demo frames and narration match the device engine', () => {
+    const demo = loadSandbox();
+    assert.equal(demo.SCENES.length, 8);
+    for (const scene of demo.SCENES) {
+      const res = engine.evaluateQuery({ utterance: scene.say, ocrText: scene.ocr });
+      assert.equal(scene.modeIdx, res.modeIndex);
+      assert.deepEqual(Array.from(scene.lines), res.hud.lines);
+      assert.equal(scene.tts, res.hud.ttsSummary);
+      assert.ok(res.hud.metrics.withinHudBudget);
+    }
+  });
+
+  await test('Demo keyboard ignores repeats, cycles within mode and restores after Back', () => {
+    const demo = loadSandbox();
+    const press = (key, repeat = false) => demo.document.keydown({ key, repeat, preventDefault() {} });
+    demo.show(5, true);
+    press('ArrowRight', true);
+    assert.equal(demo.focusIndex, 2);
+    press('ArrowRight');
+    press('ArrowRight');
+    press('Enter');
+    assert.equal(demo.activeIndex, 7);
+    press('ArrowRight');
+    press('Enter');
+    press('Enter', true);
+    assert.equal(demo.paused, true);
+    press('Backspace');
+    assert.equal(demo.paused, false);
+    assert.equal(demo.activeIndex, 7);
   });
 
   console.log(`\nSummary: ${passed}/${passed + failed} checks passed.`);
