@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Rokid AIUI Studio 1.3.0 Static Contract & On-Device Runtime Verification Suite
- * for 《镜译通 GlanceMate》 v1.0.3
+ * for 《镜译通 GlanceMate》 v1.0.9
  */
 
 import assert from 'node:assert/strict';
@@ -896,6 +896,217 @@ async function main() {
     press('Backspace');
     assert.equal(demo.paused, false);
     assert.equal(demo.activeIndex, 7);
+  });
+
+  await test('Receipt RMB wording (280人民币) and absurd headcounts never corrupt splitCount', () => {
+    const single = engine.auditReceipt('拉面 180\n饮料 100\n合计 280人民币');
+    assert.equal(single.currency, 'CNY');
+    assert.equal(single.splitCount, 1);
+    assert.equal(single.perPersonCny, 280);
+
+    const three = engine.auditReceipt('一共280人民币，3个人AA\n拉面 180\n饮料 100\n合计 ¥280');
+    assert.equal(three.splitCount, 3);
+    assert.equal(three.perPersonCny, 93.33);
+
+    const huge = engine.auditReceipt('Order 2026人\nTea $10.00\nTotal $10.00');
+    assert.equal(huge.splitCount, 1);
+    assert.equal(huge.perPersonOrig, 10);
+  });
+
+  await test('Temple Backspace repeat, backwards NTP clock jump, lifecycle reset & malformed query guards', () => {
+    const origNow = Date.now;
+    let fakeNow = 50_000;
+    Date.now = () => fakeNow;
+    try {
+      const page = createPageInstance();
+      page.onLoad(null);
+      page.onLoad({ mode: 'INVALID', utterance: ['bad'], ocrText: { bad: 1 }, splitCount: 'NaN' });
+      assert.equal(page.data.modeIndex, 0);
+      assert.equal(page.data.hudLines.length, 4);
+
+      page.onShow();
+      page.onReady();
+
+      // Pause then send held Backspace repeat: first resumes, repeat must be suppressed (not close host)
+      page.toggleBargeIn();
+      assert.equal(page.data.paused, true);
+      let prevented = false;
+      page.onKeyUp({ code: 'Backspace', preventDefault() { prevented = true; } });
+      assert.equal(prevented, true);
+      assert.equal(page.data.paused, false);
+
+      prevented = false;
+      page.onKeyUp({ code: 'Backspace', repeat: true, preventDefault() { prevented = true; } });
+      assert.equal(prevented, true, 'Repeat Backspace must be suppressed to avoid accidental host exit');
+
+      // Backwards NTP clock jump must not freeze temple navigation or Enter
+      fakeNow += 500;
+      page.onKeyUp({ code: 'ArrowDown', preventDefault() {} });
+      const afterForward = page.data.focusIndex;
+      fakeNow -= 10_000; // NTP stepped backwards 10s
+      page.onKeyUp({ code: 'ArrowDown', preventDefault() {} });
+      assert.equal(page.data.focusIndex, (afterForward + 1) % 6, 'Backwards clock jump must not freeze swipes');
+
+      // onHide / onShow resets nav gate cleanly
+      page.onHide();
+      page.onShow();
+      assert.equal(page._lastNavEventAt, 0);
+      assert.equal(page._enterDownSeen, false);
+
+      // nextSample after custom voice query starts cleanly at preset 0 (does not skip sample 0)
+      page.onLoad({ utterance: '翻译菜单', ocrText: 'Rice $10' });
+      assert.ok(page._customQuery !== null);
+      page.nextSample();
+      assert.equal(page.data.sampleIndex, 0);
+      assert.equal(page.data.sampleCounter, '1/3');
+      assert.equal(page.data.focusIndex, 4);
+
+      // Out-of-bounds modeIndex cannot crash nextSample
+      page.data.modeIndex = -3;
+      page.nextSample();
+      assert.ok(page.data.modeIndex >= 0 && page.data.modeIndex < 4);
+    } finally {
+      Date.now = origNow;
+    }
+  });
+
+  await test('Monochrome-green interactive boundary & focus-hint optical contrast meets spec', () => {
+    const styleCss = inkRaw.match(/<style>([\s\S]*?)<\/style>/)[1];
+    assert.match(styleCss, /\.mode-tab\s*\{[^}]*border:\s*1px solid rgba\(64,\s*255,\s*94,\s*0\.48\)/);
+    assert.match(styleCss, /\.footer-hint\s*\{[^}]*--gm-primary-72/);
+  });
+
+  await test('Web simulator handles network drop, HTTP 500, malformed JSON & bounds latency ring buffer', async () => {
+    const webAppJs = fs.readFileSync(path.join(REPO_ROOT, 'web/app.js'), 'utf8');
+    const makeEl = (value = '') => ({
+      value,
+      textContent: '',
+      dataset: {},
+      children: [],
+      listeners: {},
+      attributes: {},
+      appendChild(child) { this.children.push(child); },
+      replaceChildren() { this.children = []; },
+      setAttribute(k, v) { this.attributes[k] = v; },
+      addEventListener(name, fn) { this.listeners[name] = fn; },
+    });
+    const byId = {
+      'skill-form': makeEl(),
+      'utterance': makeEl('帮我翻译菜单'),
+      'ocr-text': makeEl('Ramen ¥1800'),
+      'split-count': makeEl('3'),
+      'dietary-profile': makeEl('peanut'),
+      'hud-lines': makeEl(),
+      'hud-intent-tag': makeEl(),
+      'hud-tts-label': makeEl(),
+      'hud-agora-state': makeEl(),
+      'mode-pill': makeEl(),
+      'tts-text': makeEl(),
+      'm-lines': makeEl(),
+      'm-width': makeEl(),
+      'm-tts': makeEl(),
+      'm-latency': makeEl(),
+      'budget-badge': makeEl(),
+      'confidence-badge': makeEl(),
+      'p95-pill': makeEl(),
+      'raw-json': makeEl(),
+      'barge-in-btn': makeEl(),
+    };
+    const queue = [
+      // 1. Initial load: malformed empty JSON {}
+      async () => ({ ok: true, status: 200, json: async () => ({}) }),
+      // 2. Network drop
+      async () => { throw new Error('ECONNRESET'); },
+      // 3. HTTP 500
+      async () => ({ ok: false, status: 500, json: async () => ({ detail: 'boom' }) }),
+      // 4. Barge-in malformed response
+      async () => ({ ok: true, status: 200, json: async () => ({ code: 1, data: {} }) }),
+    ];
+    let fetchImpl = async () => {
+      const next = queue.shift();
+      if (next) return next();
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          intent: 'menu_translate_price',
+          confidence: 0.99,
+          latency_ms: 1.5,
+          mode: 'offline_deterministic',
+          hud: {
+            lines: ['豚骨拉面', 'JPY 1800 ≈ ¥86.40'],
+            tts_summary: '豚骨拉面约86.4元',
+            metrics: { line_count: 2, max_display_units: 18, estimated_tts_seconds: 2.0, within_hud_budget: true },
+          },
+        }),
+      };
+    };
+    const document = {
+      getElementById: (id) => byId[id] || makeEl(),
+      querySelectorAll: () => [],
+      createElement: () => makeEl(),
+    };
+    const windowObj = { addEventListener() {} };
+    const ctx = {
+      document,
+      window: windowObj,
+      AbortController,
+      setTimeout,
+      clearTimeout,
+      fetch: (...args) => fetchImpl(...args),
+    };
+    vm.runInNewContext(webAppJs, ctx, { timeout: 2000 });
+    const flush = () => new Promise((r) => setTimeout(r, 10));
+
+    // Case 1: malformed {} clears stale HUD & shows DEGRADED
+    await flush();
+    assert.equal(byId['budget-badge'].textContent, 'DEGRADED');
+    assert.equal(byId['hud-intent-tag'].textContent, 'OFFLINE_FALLBACK');
+    assert.match(byId['hud-lines'].children[0].textContent, /响应格式异常/);
+
+    // Case 2: network drop clears HUD cleanly
+    byId['skill-form'].listeners.submit({ preventDefault() {} });
+    await flush();
+    assert.equal(byId['budget-badge'].textContent, 'DEGRADED');
+    assert.match(byId['hud-lines'].children[0].textContent, /网络连接中断/);
+
+    // Case 3: HTTP 500 degrades HUD cleanly
+    byId['skill-form'].listeners.submit({ preventDefault() {} });
+    await flush();
+    assert.match(byId['hud-lines'].children[0].textContent, /HTTP 500/);
+
+    // Case 4: malformed Agora barge-in response does not throw & shows offline
+    byId['barge-in-btn'].listeners.click();
+    await flush();
+    assert.equal(byId['hud-agora-state'].textContent, 'Agora: offline');
+
+    // Case 5: recovery + 220 rapid calls stay healthy and bounded
+    for (let i = 0; i < 220; i += 1) {
+      byId['skill-form'].listeners.submit({ preventDefault() {} });
+    }
+    await flush();
+    assert.equal(byId['budget-badge'].textContent, 'WITHIN BUDGET');
+    assert.equal(byId['hud-intent-tag'].textContent, 'MENU_TRANSLATE_PRICE');
+  });
+
+  await test('Static showcase docs/index.html & export_static_studio.sh have zero broken links, zero sibling paths, and canonical v1.0.9 badges', () => {
+    const docsIndex = fs.readFileSync(path.join(REPO_ROOT, 'docs/index.html'), 'utf8');
+    assert.ok(!docsIndex.includes('glancemate-deck.pdf'), 'docs/index.html must not link unexported glancemate-deck.pdf');
+    assert.ok(docsIndex.includes('v1.0.9'), 'docs/index.html must display canonical v1.0.9');
+    assert.ok(docsIndex.includes('pytest 94/94 PASS'), 'docs/index.html must match verified 94/94 pytest count');
+    assert.ok(docsIndex.includes('39/39 PASS'), 'docs/index.html must match verified 39/39 AIUI check count');
+    const linkRe = /(?:href|src|poster)="([^"]+)"/g;
+    let m;
+    while ((m = linkRe.exec(docsIndex)) !== null) {
+      const target = m[1];
+      if (/^(https?:|data:|#|mailto:)/.test(target)) continue;
+      assert.ok(
+        fs.existsSync(path.join(REPO_ROOT, 'docs', target)),
+        `Broken local asset in docs/index.html: ${target}`,
+      );
+    }
+    const exportSh = fs.readFileSync(path.join(REPO_ROOT, 'scripts/export_static_studio.sh'), 'utf8');
+    assert.ok(!exportSh.includes('../modelscope-ai-game-s3'), 'export_static_studio.sh must not hardcode sibling repo path');
   });
 
   console.log(`\nSummary: ${passed}/${passed + failed} checks passed.`);

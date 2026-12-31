@@ -19,12 +19,13 @@ class Settings:
     rokid_agent_id: str = os.getenv("ROKID_AGENT_ID", "glancemate-aiui-agent")
     rokid_sk: str = os.getenv("ROKID_SK", "")
 
-    # Agora Conversational AI v2
+    # Agora Conversational AI v2 (local state-machine / sandbox adapter + 112 webhook)
     agora_app_id: str = os.getenv("AGORA_APP_ID", "")
     agora_customer_id: str = os.getenv("AGORA_CUSTOMER_ID", "")
     agora_customer_secret: str = os.getenv("AGORA_CUSTOMER_SECRET", "")
+    agora_webhook_secret: str = os.getenv("AGORA_WEBHOOK_SECRET", "")
 
-    # OpenAI-compatible VLM/LLM endpoint (e.g., Qwen2.5-VL / Qwen3 on local/Colab GPU)
+    # OpenAI-compatible VLM/LLM endpoint (e.g., Qwen2.5-VL / Qwen3)
     vlm_base_url: str = os.getenv("VLM_BASE_URL", "")
     vlm_api_key: str = os.getenv("VLM_API_KEY", "")
     vlm_model: str = os.getenv("VLM_MODEL", "Qwen/Qwen2.5-VL-72B-Instruct")

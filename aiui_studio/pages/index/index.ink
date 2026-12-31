@@ -318,6 +318,7 @@ export default {
   onShow() {
     this._shownAt = Date.now();
     this._enterDownSeen = false;
+    this._resetNavGate();
     console.log('[GlanceMate] Page onShow');
   },
 
@@ -327,11 +328,17 @@ export default {
   },
 
   onHide() {
+    this._enterDownSeen = false;
+    this._resetNavGate();
     console.log('[GlanceMate] Page onHide');
   },
 
   onUnload() {
     this._customQuery = null;
+    this._enterDownSeen = false;
+    this._lastEnterAt = 0;
+    this._shownAt = 0;
+    this._resetNavGate();
     console.log('[GlanceMate] Page onUnload');
   },
 
@@ -444,13 +451,20 @@ export default {
   },
 
   nextSample() {
+    const hadCustomQuery = Boolean(this._customQuery);
     this._customQuery = null;
     if (this._bargeIn && this._bargeIn.paused) {
       this._bargeIn = applyBargeInAction(this._bargeIn, 'resume');
     }
-    const modeIdx = this.data.modeIndex || 0;
+    const modeCount = MODE_DEFINITIONS.length;
+    const rawMode = Number.parseInt(String(this.data.modeIndex || 0), 10);
+    const modeIdx = Number.isFinite(rawMode)
+      ? ((rawMode % modeCount) + modeCount) % modeCount
+      : 0;
     const samples = MODE_DEFINITIONS[modeIdx].samples;
-    const nextIdx = ((this.data.sampleIndex || 0) + 1) % samples.length;
+    const nextIdx = hadCustomQuery
+      ? 0
+      : (((this.data.sampleIndex || 0) + 1) % samples.length + samples.length) % samples.length;
     this.renderCurrent(modeIdx, nextIdx, FOCUS_INDEX_SAMPLE);
   },
 
@@ -483,6 +497,14 @@ export default {
       event.preventDefault();
     }
     const now = Date.now();
+
+    // Guard against backwards wall-clock jumps (e.g. NTP sync on glasses)
+    if (this._lastNavEventAt > now || this._lastNavStepAt > now) {
+      this._resetNavGate();
+    }
+    if (this._lastEnterAt > now) {
+      this._lastEnterAt = 0;
+    }
 
     if (event && event.repeat) {
       if (dir === this._lastNavDir) {
@@ -567,6 +589,12 @@ export default {
         return;
       }
       const now = Date.now();
+      if (this._shownAt > now) {
+        this._shownAt = now;
+      }
+      if (this._lastEnterAt > now) {
+        this._lastEnterAt = 0;
+      }
       // Ignore stray Enter keyup tail from the host launcher tap that opened this page
       if (!this._enterDownSeen && this._shownAt > 0 && now - this._shownAt < LAUNCH_ENTER_TAIL_MS) {
         console.log(`[GlanceMate] Enter suppressed (launch tail): dt=${now - this._shownAt}ms`);
@@ -580,11 +608,20 @@ export default {
       return;
     }
 
-    if (code === 'Backspace' && this.data.paused) {
-      if (event && typeof event.preventDefault === 'function') {
-        event.preventDefault();
+    if (code === 'Backspace') {
+      if (event && event.repeat) {
+        if (typeof event.preventDefault === 'function') {
+          event.preventDefault();
+        }
+        console.log('[GlanceMate] Backspace suppressed (repeat)');
+        return;
       }
-      this.resumeBargeIn();
+      if (this.data.paused) {
+        if (event && typeof event.preventDefault === 'function') {
+          event.preventDefault();
+        }
+        this.resumeBargeIn();
+      }
     }
   },
 
@@ -763,7 +800,7 @@ export default {
   align-items: center;
   flex: 1 1 0;
   height: 30px;
-  border: 1px solid rgba(64, 255, 94, 0.24);
+  border: 1px solid rgba(64, 255, 94, 0.48);
   border-radius: 4px;
   background-color: #000000;
   box-sizing: border-box;
@@ -771,18 +808,18 @@ export default {
 }
 
 .mode-tab:hover {
-  border: 1px solid rgba(64, 255, 94, 0.24);
+  border: 1px solid rgba(64, 255, 94, 0.48);
   background-color: #000000;
 }
 
 .mode-tab-active {
-  border: 1px solid rgba(64, 255, 94, 0.48);
+  border: 1px solid rgba(64, 255, 94, 0.72);
   border-bottom: 2px solid rgba(64, 255, 94, 0.72);
   background-color: #000000;
 }
 
 .mode-tab-active:hover {
-  border: 1px solid rgba(64, 255, 94, 0.48);
+  border: 1px solid rgba(64, 255, 94, 0.72);
   border-bottom: 2px solid rgba(64, 255, 94, 0.72);
   background-color: #000000;
 }
@@ -1017,7 +1054,7 @@ export default {
   font-size: 10px;
   font-weight: 400;
   line-height: 14px;
-  color: var(--gm-primary-48, rgba(64, 255, 94, 0.48));
+  color: var(--gm-primary-72, rgba(64, 255, 94, 0.72));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

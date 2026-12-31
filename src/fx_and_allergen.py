@@ -85,30 +85,69 @@ DISH_TRANSLATIONS: Dict[str, str] = {
 }
 
 
+_NUM_PATTERN = r"(?:[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]{1,2}|[0-9]+,[0-9]{1,2}(?![0-9])|[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)"
+
+
+def normalize_ocr_text(text: str) -> str:
+    """Fold fullwidth ASCII digits/letters/punctuation and ideographic spaces to ASCII."""
+    out: List[str] = []
+    for ch in str(text or ""):
+        code = ord(ch)
+        if code == 0x3000:
+            out.append(" ")
+        elif 0xFF01 <= code <= 0xFF5E:
+            out.append(chr(code - 0xFEE0))
+        elif code == 0x2212:  # Unicode minus sign
+            out.append("-")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def _parse_localized_number(raw: str) -> float:
+    """Parse US/CN (1,250.50) and European (1.250,50 / 24,50) formatted numbers."""
+    s = raw.strip()
+    if "," in s and "." in s:
+        if s.rfind(",") > s.rfind("."):
+            s = s.replace(".", "").replace(",", ".")
+        else:
+            s = s.replace(",", "")
+    elif "," in s:
+        parts = s.split(",")
+        if len(parts) == 2 and 1 <= len(parts[1]) <= 2:
+            s = f"{parts[0]}.{parts[1]}"
+        else:
+            s = s.replace(",", "")
+    return float(s)
+
+
 def detect_currency_and_amount(text: str) -> Tuple[Optional[str], Optional[float]]:
     """Extract primary currency code and numeric amount from utterance or OCR."""
-    # Pattern 1: symbol/code before number, e.g. "JPY 1800", "€24.50", "$18.99", "฿350"
+    norm = normalize_ocr_text(text)
+    # Pattern 1: symbol/code before number, e.g. "JPY 1800", "€24.50", "$18.99", "฿350", "€ 1,250.50"
     m = re.search(
-        r"(JPY|EUR|USD|GBP|THB|CNY|RMB|US\$|€|\$|£|฿|¥|￥)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)",
-        text,
+        rf"(JPY|EUR|USD|GBP|THB|CNY|RMB|US\$|€|\$|£|฿|¥|￥)\s*({_NUM_PATTERN})",
+        norm,
         re.IGNORECASE,
     )
     if m:
         raw_cur, raw_num = m.group(1), m.group(2)
-        amount = float(raw_num.replace(",", ""))
+        amount = _parse_localized_number(raw_num)
         if raw_cur in ("¥", "￥"):
-            return _currency_for_yuan_symbol(text, m.start(1), amount), amount
+            return _currency_for_yuan_symbol(norm, m.start(1), amount), amount
         return _normalize_currency(raw_cur, amount), amount
 
-    # Pattern 2: number before unit, e.g. "1800日元", "25欧元", "1200 yen"
+    # Pattern 2: number before unit or trailing currency symbol, e.g. "1800日元", "24,50 EUR", "24.50 €", "280 ฿"
     m2 = re.search(
-        r"([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*(JPY|EUR|USD|GBP|THB|CNY|RMB|日元|円|欧元|美元|英镑|泰铢|人民币|yen|baht)",
-        text,
+        rf"({_NUM_PATTERN})\s*(JPY|EUR|USD|GBP|THB|CNY|RMB|日元|円|欧元|美元|英镑|泰铢|人民币|yen|baht|€|\$|£|฿|¥|￥)",
+        norm,
         re.IGNORECASE,
     )
     if m2:
         raw_num, raw_cur = m2.group(1), m2.group(2)
-        val = float(raw_num.replace(",", ""))
+        val = _parse_localized_number(raw_num)
+        if raw_cur in ("¥", "￥"):
+            return _currency_for_yuan_symbol(norm, m2.start(2), val), val
         return _normalize_currency(raw_cur, val), val
 
     return None, None
@@ -186,7 +225,7 @@ def convert_to_cny(amount: float, currency: str) -> float:
 
 def detect_allergens(text: str, dietary_profile: Optional[List[str]] = None) -> List[Dict[str, str]]:
     """Detect all allergen/dietary flags present in dish/OCR text (100% recall)."""
-    lowered = text.lower()
+    lowered = normalize_ocr_text(text).lower()
     # Hyphenated menu spellings (soy-sauce, kung-pao) match the spaced keyword.
     dehyphen = re.sub(r"[-_]+", " ", lowered)
     hits: List[Dict[str, str]] = []
@@ -217,7 +256,7 @@ def detect_allergens(text: str, dietary_profile: Optional[List[str]] = None) -> 
 
 def translate_dish_name(text: str) -> Optional[str]:
     """Translate known dish names to concise Chinese."""
-    lowered = text.lower()
+    lowered = normalize_ocr_text(text).lower()
     for en_name, zh_name in DISH_TRANSLATIONS.items():
         if en_name in lowered:
             return zh_name
@@ -226,49 +265,83 @@ def translate_dish_name(text: str) -> Optional[str]:
 
 def audit_receipt(text: str, split_count: Optional[int] = None) -> Dict[str, Any]:
     """Parse receipt line items, tax, tip/service charge, currency, and AA split."""
-    currency, _ = detect_currency_and_amount(text)
+    norm_text = normalize_ocr_text(text)
+    currency, _ = detect_currency_and_amount(norm_text)
     has_currency = currency is not None
     if currency is None:
         currency = "USD"
 
     # Extract split count from text if not explicitly provided
+    if split_count is not None:
+        split_count = min(50, max(1, int(split_count)))
     if split_count is None:
-        m_split = re.search(
-            r"(?:split(?:\s+\w+){0,3}\s+(?:by|between)|divide(?:\s+\w+){0,3}\s+by)\s*(\d+)|(\d+)\s*(?:people|persons|ways|个人|人分|人AA|人)",
-            text,
+        for m_split in re.finditer(
+            r"(?:split(?:\s+\w+){0,3}\s+(?:by|between)|divide(?:\s+\w+){0,3}\s+by)\s*(\d+)|(\d+)\s*(?:people|persons|ways|个人|人分|人AA|人(?![民员类]))",
+            norm_text,
             re.IGNORECASE,
-        )
-        if m_split:
+        ):
             for g in m_split.groups():
                 if g and g.isdigit():
-                    split_count = max(1, int(g))
-                    break
+                    parsed = int(g)
+                    if 1 <= parsed <= 50:
+                        split_count = parsed
+                        break
+            if split_count is not None:
+                break
     if split_count is None:
         split_count = 1
 
-    # Parse labeled totals, tax, tip, and line items
+    # Parse labeled totals, tax, tip, discounts, and line items (ignoring metadata/tender lines)
     tax = 0.0
     tip = 0.0
     explicit_total: Optional[float] = None
     items: List[Tuple[str, float]] = []
-    currency_token_re = re.compile(r"(?:JPY|EUR|USD|GBP|THB|CNY|RMB|€|\$|£|฿|¥|￥)", re.IGNORECASE)
+    currency_token_re = re.compile(r"(?:JPY|EUR|USD|GBP|THB|CNY|RMB|日元|円|欧元|美元|英镑|泰铢|人民币|€|\$|£|฿|¥|￥)", re.IGNORECASE)
     split_cmd_re = re.compile(r"(?:\bsplit\b|\bdivide\b|(?<![A-Za-z])AA(?![A-Za-z])|平摊|人均|几个人分|每人)", re.IGNORECASE)
+    tender_line_re = re.compile(
+        r"^\s*(?:cash|paid|tender(?:ed)?|change|visa|mastercard|amex|card|auth|approval|现金|实收|找零|刷卡)\b",
+        re.IGNORECASE,
+    )
+    meta_line_re = re.compile(
+        r"^\s*(?:table|tbl|seat|guests?|party|pax|covers?|order\s*(?:#|no\.?|id|\d)|check\s*#|receipt\s*#|invoice\s*#|date|time|tel|phone|fax|temp(?:erature)?|server|cashier|clerk|station|桌号|人数|单号|订单|日期|时间|电话)\b",
+        re.IGNORECASE,
+    )
+    temp_unit_re = re.compile(r"(?:°\s*[CF]|℃|℉)\s*$", re.IGNORECASE)
+    date_time_phone_re = re.compile(
+        r"(?:\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d{2,4}-\d{3,4}-\d{4}\b)"
+    )
+    discount_re = re.compile(r"\b(?:discount|coupon|promo|voucher|rebate|off)\b|折扣|优惠|减免|满减", re.IGNORECASE)
+    unit_tail = r"(?:\s*(?:JPY|EUR|USD|GBP|THB|CNY|RMB|日元|円|欧元|美元|英镑|泰铢|人民币|元|yen|baht|€|\$|£|฿|¥|￥))?"
 
-    for raw_line in re.split(r"[\n;]+", text):
+    for raw_line in re.split(r"[\n;]+", norm_text):
         line = raw_line.strip()
         if not line:
             continue
-        # Skip pure voice split instructions (e.g. "Split by 4" / "Divide by 3") with no currency token
-        if split_cmd_re.search(line) and not currency_token_re.search(line) and not re.search(r"\btotal\b|合计|总计|实付|\btax\b|\btip\b", line, re.IGNORECASE):
+        if tender_line_re.search(line) or temp_unit_re.search(line):
             continue
-        m_num = re.search(r"([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*$", line)
+        has_line_currency = bool(currency_token_re.search(line))
+        if not has_line_currency and (meta_line_re.search(line) or date_time_phone_re.search(line)):
+            continue
+        # Skip pure voice split instructions (e.g. "Split by 4" / "Divide by 3") with no currency token
+        if split_cmd_re.search(line) and not has_line_currency and not re.search(r"\btotal\b|合计|总计|实付|\btax\b|\btip\b", line, re.IGNORECASE):
+            continue
+
+        m_num = re.search(
+            rf"(-\s*)?(?:(?:JPY|EUR|USD|GBP|THB|CNY|RMB|US\$|€|\$|£|฿|¥|￥)\s*(-\s*)?)?({_NUM_PATTERN}){unit_tail}\s*$",
+            line,
+            re.IGNORECASE,
+        )
         if not m_num:
-            # Try finding currency + number inside line
-            m_num = re.search(r"(?:JPY|EUR|USD|GBP|THB|CNY|RMB|€|\$|£|฿|¥|￥)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)", line, re.IGNORECASE)
+            m_num = re.search(
+                rf"(-\s*)?(?:JPY|EUR|USD|GBP|THB|CNY|RMB|US\$|€|\$|£|฿|¥|￥)\s*(-\s*)?({_NUM_PATTERN})",
+                line,
+                re.IGNORECASE,
+            )
         if not m_num:
             continue
 
-        val = float(m_num.group(1).replace(",", ""))
+        is_negative = bool(m_num.group(1) or m_num.group(2))
+        val = _parse_localized_number(m_num.group(3))
         lower_line = line.lower()
 
         if re.search(r"\btotal\b|合计|总计|实付", lower_line):
@@ -280,8 +353,14 @@ def audit_receipt(text: str, split_count: Optional[int] = None) -> Dict[str, Any
         elif re.search(r"\bsubtotal\b|小计", lower_line):
             continue
         else:
-            label = re.sub(r"(?:JPY|EUR|USD|GBP|THB|CNY|RMB|€|\$|£|฿|¥|￥)?\s*[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?\s*$", "", line, flags=re.IGNORECASE).strip(" :-")
-            items.append((label or "Item", val))
+            signed_val = -abs(val) if (is_negative or (discount_re.search(line) and "-" in line)) else val
+            label = re.sub(
+                rf"(?:-\s*)?(?:JPY|EUR|USD|GBP|THB|CNY|RMB|US\$|€|\$|£|฿|¥|￥)?\s*(?:-\s*)?{_NUM_PATTERN}{unit_tail}\s*$",
+                "",
+                line,
+                flags=re.IGNORECASE,
+            ).strip(" :-")
+            items.append((label or "Item", signed_val))
 
     items_sum = round(sum(v for _, v in items), 2)
     computed_total = round(items_sum + tax + tip, 2) if items else (explicit_total or 0.0)

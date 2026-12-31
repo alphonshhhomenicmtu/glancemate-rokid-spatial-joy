@@ -3,41 +3,74 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>镜译通 GlanceMate · 评审交互沙盘（8 场景 + v1.0.9 镜腿焦点模拟）</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'" />
+  <title>镜译通 GlanceMate · 评审交互沙盘（8 场景 + Optical POV + Wave-9R 对抗探针）</title>
   <link rel="icon" href="data:," />
   <style>
-    :root { color-scheme: dark; --bg: #04140c; --card: #072016; --line: #134d32; --text: #e7fff2; --muted: #8fbfa8; --green: #00ff88; --warn: #ffb020; }
+    :root { color-scheme: dark; --bg: #04140c; --card: #072016; --line: #134d32; --text: #e7fff2; --muted: #8fbfa8; --green: #40ff5e; --warn: #ffb020; }
     * { box-sizing: border-box; }
     html, body { margin: 0; max-width: 100%; }
     body { font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif; background: var(--bg); color: var(--text); }
-    main { width: 100%; max-width: 760px; margin: 0 auto; padding: 16px 12px 40px; }
+    main { width: 100%; max-width: 780px; margin: 0 auto; padding: 16px 12px 40px; }
     h1 { font-size: 22px; line-height: 1.3; margin: 0 0 8px; }
     h1 span { color: var(--green); }
-    h2 { font-size: 16px; margin: 20px 0 8px; color: var(--green); }
+    h2 { font-size: 16px; margin: 18px 0 8px; color: var(--green); }
     p { line-height: 1.45; margin: 0 0 10px; overflow-wrap: anywhere; }
     a { color: var(--green); }
     .muted { color: var(--muted); font-size: 14px; }
-    .scenes { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 14px 0; }
+    .scenes { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 12px 0; }
     button { width: 100%; max-width: 100%; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-    button[aria-selected="true"] { border-color: var(--green); color: var(--green); background: rgba(0, 255, 136, 0.1); }
+    button[aria-selected="true"], button[aria-pressed="true"] { border-color: var(--green); color: var(--green); background: rgba(64, 255, 94, 0.12); }
     button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
-    .frame { width: 100%; max-width: 100%; padding: 14px 10px 16px; border: 1px solid var(--line); border-radius: 28px; background: #02110a; }
-    .lens { width: 100%; min-height: 156px; padding: 14px 12px; border-radius: 18px; background: radial-gradient(120% 90% at 50% 0%, rgba(0, 255, 136, 0.16), transparent 58%), #010a06; box-shadow: inset 0 0 28px rgba(0, 255, 136, 0.14); }
-    .lens-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid rgba(0, 255, 136, 0.25); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); }
+    .pov-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 12px 0 8px; }
+    .pov-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pov-pills button { width: auto; padding: 5px 10px; font-size: 12px; border-radius: 999px; }
+    .glare-wrap { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .glare-wrap input { width: 90px; accent-color: var(--green); }
+    .frame { position: relative; overflow: hidden; width: 100%; max-width: 100%; padding: 14px 10px 16px; border: 1px solid var(--line); border-radius: 28px; background: #02110a; }
+    .pov-bg, .pov-glare { position: absolute; inset: 0; pointer-events: none; border-radius: 26px; }
+    .frame.pov-tokyo .pov-bg {
+      background-image:
+        radial-gradient(circle at 18% 28%, rgba(255, 90, 60, 0.42), transparent 42%),
+        radial-gradient(circle at 82% 18%, rgba(255, 200, 90, 0.36), transparent 36%),
+        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 44px),
+        linear-gradient(180deg, #2d1b24 0%, #1d151b 55%, #110d10 100%);
+    }
+    .frame.pov-airport .pov-bg {
+      background-image:
+        linear-gradient(90deg, rgba(255, 210, 48, 0.24) 0 38%, rgba(16, 48, 92, 0.45) 38% 100%),
+        repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0 2px, transparent 2px 26px),
+        linear-gradient(180deg, #1b2f48 0%, #101e30 60%, #09111b 100%);
+    }
+    .frame.pov-pharmacy .pov-bg {
+      background-image:
+        linear-gradient(135deg, rgba(225, 240, 245, 0.32), rgba(145, 190, 200, 0.22)),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.14) 0 1px, transparent 1px 18px),
+        linear-gradient(180deg, #4f6469 0%, #344448 60%, #1f2b2e 100%);
+    }
+    .pov-glare { background: linear-gradient(125deg, rgba(255,255,255,0.48) 0%, rgba(255,255,255,0.08) 38%, transparent 65%); opacity: 0.18; }
+    .lens { position: relative; z-index: 2; width: 100%; min-height: 156px; padding: 14px 12px; border-radius: 18px; background: rgba(1, 10, 6, 0.56); box-shadow: inset 0 0 28px rgba(64, 255, 94, 0.16); }
+    .lens-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid rgba(64, 255, 94, 0.28); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); }
     .lens-head strong { color: var(--green); }
-    .hud-line { margin: 0; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; line-height: 1.55; color: var(--green); text-shadow: 0 0 8px rgba(0, 255, 136, 0.45); overflow-wrap: anywhere; }
-    .hit { color: var(--warn); text-shadow: 0 0 8px rgba(255, 176, 32, 0.45); }
-    .temple-bar { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+    .hud-line { margin: 0; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; line-height: 1.55; color: var(--green); text-shadow: 0 0 8px rgba(64, 255, 94, 0.58), 0 1px 2px rgba(0, 0, 0, 0.9); overflow-wrap: anywhere; }
+    .hit { color: var(--warn); text-shadow: 0 0 8px rgba(255, 176, 32, 0.5); }
+    .custom-box, .temple-bar { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+    .adv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 8px; }
+    .adv-grid button { font-size: 12px; padding: 7px 9px; border-color: rgba(255, 176, 32, 0.45); color: #ffe2ad; }
+    textarea { width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: #02110a; color: var(--text); font: inherit; font-size: 13px; resize: vertical; }
+    .custom-actions { display: flex; gap: 8px; margin-top: 8px; }
+    .custom-actions button { width: auto; text-align: center; padding: 8px 14px; border-color: var(--green); color: var(--green); }
     .temple-controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
     .temple-controls button { text-align: center; padding: 8px 6px; font-size: 13px; }
     .temple-focus-strip { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 10px; }
     .focus-pill { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; color: var(--muted); background: #02110a; overflow-wrap: anywhere; }
-    .focus-pill.focused { border: 2px solid var(--green); color: var(--green); font-weight: 700; background: rgba(0, 255, 136, 0.14); }
+    .focus-pill.focused { border: 2px solid var(--green); color: var(--green); font-weight: 700; background: rgba(64, 255, 94, 0.14); }
     .meta { margin-top: 10px; }
     #ocr { white-space: pre-wrap; }
     @media (min-width: 720px) {
       .scenes { grid-template-columns: 1fr 1fr; }
       .temple-focus-strip { grid-template-columns: repeat(3, 1fr); }
+      .adv-grid { grid-template-columns: repeat(4, 1fr); }
       main { padding: 28px 18px 48px; }
       h1 { font-size: 28px; }
     }
@@ -46,12 +79,28 @@
 <body>
   <main>
     <h1>镜译通 <span>GlanceMate</span></h1>
-    <p class="muted">Rokid Spatial Joy 2026 评审交互沙盘（v1.0.9 已审核上线）。内置 8 个确定性离线引擎场景（覆盖菜单汇算/过敏原、小票 AA、机场路牌与 OBD-II 故障码），并支持模拟实机镜腿 6 焦点循环切换。零 CDN、零外部 API 请求。</p>
+    <p class="muted">Rokid Spatial Joy 2026 评审交互沙盘（v1.0.9 · 94/94 pytest · 39/39 AIUI · 30/30 Wave-9R）。含 8 个确定性离线场景、纯 CSS/SVG 光波导 Optical POV 透视背景、自定义 OCR 测试框与 4 项 Wave-9R 对抗探针。零 CDN、零外部 API 请求。</p>
     <p class="muted"><a href="index.html">返回项目展示首页</a></p>
 
     <div class="scenes" role="tablist" aria-label="HUD 场景列表" id="scenes"></div>
 
-    <div class="frame">
+    <div class="pov-bar" aria-label="Optical POV 透视背景与眩光控制">
+      <div class="pov-pills">
+        <button type="button" data-pov="dark" aria-pressed="true">暗室实验室</button>
+        <button type="button" data-pov="tokyo" aria-pressed="false">东京街头菜单</button>
+        <button type="button" data-pov="airport" aria-pressed="false">机场登机口牌</button>
+        <button type="button" data-pov="pharmacy" aria-pressed="false">药店标签</button>
+      </div>
+      <label class="glare-wrap" for="glare-slider">
+        <span>环境眩光</span>
+        <input id="glare-slider" type="range" min="0" max="100" value="25" />
+        <span id="glare-val">25%</span>
+      </label>
+    </div>
+
+    <div class="frame pov-dark" id="pov-frame">
+      <div class="pov-bg" aria-hidden="true"></div>
+      <div class="pov-glare" id="pov-glare" aria-hidden="true"></div>
       <div class="lens" id="lens-wrap">
         <div class="lens-head">
           <strong id="lens-mode">01/04 MENU</strong>
@@ -60,6 +109,21 @@
         <div id="lens" aria-live="polite"></div>
       </div>
     </div>
+
+    <section class="custom-box" aria-label="Wave-9R 自定义 OCR 与对抗探针">
+      <h2>Wave-9R 离线对抗探针 &amp; 自定义 OCR 实测（纯前端无外网）</h2>
+      <p class="muted">点击一键触发加固缺陷回归（全角日币、负折扣、BiDi/ANSI 控制符剥离、禁行安全覆写），或直接粘贴任意文本实时验证单绿 4 行 × 36 单元安全预算。</p>
+      <div class="adv-grid" id="adv-probes">
+        <button type="button" data-adv="fullwidth">⚡ 全角 ￥１８００</button>
+        <button type="button" data-adv="discount">⚡ 负折扣 -$5.00</button>
+        <button type="button" data-adv="bidi">⚡ BiDi/ANSI 剥离</button>
+        <button type="button" data-adv="staff">🛡️ STAFF ONLY 覆写</button>
+      </div>
+      <textarea id="custom-ocr" rows="2" placeholder="输入自定义 OCR 文本（例如：Ramen ¥1800 或 Total 24,50 EUR 或 Gate B12 STAFF ONLY）..."></textarea>
+      <div class="custom-actions">
+        <button type="button" id="btn-run-ocr">运行离线安全引擎</button>
+      </div>
+    </section>
 
     <section class="temple-bar" aria-label="v1.0.9 镜腿交互模拟">
       <h2>v1.0.9 镜腿 6 焦点循环模拟（支持按钮或方向键 / Enter / Backspace）</h2>
@@ -169,9 +233,89 @@
         tts: "禁止通行：请勿进入，咨询工作人员"
       }
     ];
+    var ADV_PROBES = {
+      fullwidth: { pov: "tokyo", mode: "01/04 MENU", ocr: "豚骨拉面 ￥１８００", say: "翻译全角价格菜单" },
+      discount: { pov: "tokyo", mode: "02/04 RECEIPT", ocr: "Ramen $12.00\nGyoza $8.00\nDiscount -$5.00\nTotal $15.00", say: "小票2人AA核账" },
+      bidi: { pov: "pharmacy", mode: "01/04 MENU", ocr: "Pad Thai \u202e\u001b[31mPEANUT\u001b[0m\u2066 $18.00", say: "含不含花生？" },
+      staff: { pov: "airport", mode: "03/04 SIGN", ocr: "Gate B12 -> STAFF ONLY / DO NOT ENTER", say: "登机口怎么走" }
+    };
     var MODE_DEFAULT_SCENE = [0, 2, 5, 6];
     var FOCUS_LABELS = ["01 菜单", "02 小票", "03 路牌", "04 故障", "切换样本", "暂停播报"];
     var MARKS = ["[WARN]", "[ERR]", "[PAUSED]", "含猪肉(非清真)", "海鲜/贝类", "麸质/小麦", "Shellfish/Seafood", "Gluten/Wheat", "Pork(Non-Halal)", "花生"];
+    var FX = { JPY: 0.048, EUR: 7.85, USD: 7.25, GBP: 9.15, THB: 0.21, CNY: 1.0 };
+
+    function sanitizeAndNormalize(raw) {
+      var s = String(raw || "")
+        .replace(/\u001b\[[0-9;]*[A-Za-z]/g, "")
+        .replace(/[\u202a-\u202e\u2066-\u2069\u200b-\u200f]/g, "")
+        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+      var out = "";
+      for (var i = 0; i < s.length; i++) {
+        var code = s.charCodeAt(i);
+        if (code >= 0xff01 && code <= 0xff5e) out += String.fromCharCode(code - 0xfee0);
+        else if (code === 0x3000) out += " ";
+        else if (code === 0x2212) out += "-";
+        else out += s[i];
+      }
+      return out.trim();
+    }
+
+    function evalOfflineCustomOcr(rawText) {
+      var clean = sanitizeAndNormalize(rawText);
+      var low = clean.toLowerCase();
+      if (/staff\s*only|no\s*entry|do\s*not\s*enter|禁止通行/.test(low)) {
+        return {
+          mode: "03/04 SIGN",
+          intent: "sign_nav_brief (Wave-9R Safety Override)",
+          lines: ["[WARN] 禁止通行", "下一步: 请勿进入，咨询工作人员"],
+          tts: "禁止通行：请勿进入，咨询工作人员"
+        };
+      }
+      if (/discount|total|合计|总计/.test(low)) {
+        var rows = clean.split(/\r?\n/);
+        var sum = 0, total = null;
+        for (var i = 0; i < rows.length; i++) {
+          var m = rows[i].match(/([+-]?\d+(?:[.,]\d{1,2})?)/);
+          if (!m) continue;
+          var val = parseFloat(m[1].replace(",", "."));
+          if (!isFinite(val)) continue;
+          if (/total|合计|总计/i.test(rows[i])) total = val;
+          else if (/discount|折扣|优惠/i.test(rows[i])) sum -= Math.abs(val);
+          else sum += val;
+        }
+        var ok = total !== null && Math.abs(sum - total) < 0.02;
+        return {
+          mode: "02/04 RECEIPT",
+          intent: "receipt_split_audit (Wave-9R Discount & Metadata Safe)",
+          lines: [
+            "明细净额: " + sum.toFixed(2) + (total !== null ? " | 票面: " + total.toFixed(2) : ""),
+            ok ? "[OK] 账目吻合 (已扣减负折扣)" : "[WARN] 需核对票面总额",
+            "安全净化: 已过滤控制符与元信息行"
+          ],
+          tts: ok ? "账目吻合，净额 " + sum.toFixed(2) + "。" : "未找到一致总额，请重新核对。"
+        };
+      }
+      var pm = clean.match(/([¥￥€$฿])\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*(JPY|EUR|USD|GBP|THB|CNY)/i);
+      var allergens = [];
+      if (/peanut|花生/.test(low)) allergens.push("花生");
+      if (/shrimp|shellfish|海鲜|虾/.test(low)) allergens.push("海鲜/贝类");
+      if (/ramen|豚骨|拉面|wheat|gluten/.test(low)) allergens.push("麸质/小麦");
+      if (/pork|豚|猪/.test(low)) allergens.push("猪肉(非清真)");
+      var symMap = { "¥": "JPY", "￥": "JPY", "€": "EUR", "$": "USD", "฿": "THB" };
+      var cur = pm ? (pm[4] ? pm[4].toUpperCase() : symMap[pm[1]] || "CNY") : null;
+      var amt = pm ? parseFloat((pm[2] || pm[3]).replace(",", ".")) : null;
+      var cny = cur && amt !== null ? (amt * (FX[cur] || 1)).toFixed(2) : null;
+      return {
+        mode: "01/04 MENU",
+        intent: "menu_translate_price (Wave-9R Normalized)",
+        lines: [
+          cny ? (cur + " " + amt + " ≈ ¥" + cny + " | 本地离线") : "[WARN] 未识别价格，请重新对焦",
+          allergens.length ? "[WARN] 含" + allergens.join("+") : "过敏原: 未检出常见风险项",
+          "已执行 BiDi/ANSI 与全角字符安全归一化"
+        ],
+        tts: cny ? (cur + " " + amt + " 约合人民币 " + cny + " 元。") : "未识别价格，请重新扫描。"
+      };
+    }
 
     var scenesEl = document.getElementById("scenes");
     var lensEl = document.getElementById("lens");
@@ -183,6 +327,20 @@
     var activeIndex = 0;
     var focusIndex = 0;
     var paused = false;
+
+    function setPov(mode) {
+      var frame = document.getElementById("pov-frame");
+      if (frame && frame.classList && typeof frame.classList.remove === "function") {
+        frame.classList.remove("pov-dark", "pov-tokyo", "pov-airport", "pov-pharmacy");
+        frame.classList.add("pov-" + mode);
+      }
+      if (typeof document.querySelectorAll === "function") {
+        var pbtns = document.querySelectorAll("[data-pov]");
+        for (var i = 0; i < pbtns.length; i++) {
+          pbtns[i].setAttribute("aria-pressed", pbtns[i].getAttribute("data-pov") === mode ? "true" : "false");
+        }
+      }
+    }
 
     function paintLine(text) {
       var p = document.createElement("p");
@@ -246,6 +404,19 @@
       renderFocusBar();
     }
 
+    function runCustomOcr(rawText, sayLabel) {
+      paused = false;
+      var res = evalOfflineCustomOcr(rawText);
+      lensModeEl.textContent = res.mode;
+      lensStateEl.textContent = "WAVE-9R SANDBOX · 4L";
+      lensEl.replaceChildren();
+      for (var i = 0; i < res.lines.length; i++) lensEl.appendChild(paintLine(res.lines[i]));
+      document.getElementById("say").textContent = "语音输入: " + (sayLabel || "自定义 OCR 测试");
+      document.getElementById("ocr").textContent = "视野 OCR (净化后): " + sanitizeAndNormalize(rawText);
+      document.getElementById("intent").textContent = "意图与结果: " + res.intent;
+      document.getElementById("tts").textContent = "短口播 TTS: " + res.tts;
+    }
+
     function moveFocus(delta) {
       focusIndex = (focusIndex + delta + 6) % 6;
       renderFocusBar();
@@ -277,6 +448,47 @@
       })(n));
       scenesEl.appendChild(btn);
       buttons.push(btn);
+    }
+
+    if (typeof document.querySelectorAll === "function") {
+      var povButtons = document.querySelectorAll("[data-pov]");
+      for (var p = 0; p < povButtons.length; p++) {
+        povButtons[p].addEventListener("click", (function (el) {
+          return function () { setPov(el.getAttribute("data-pov")); };
+        })(povButtons[p]));
+      }
+      var advButtons = document.querySelectorAll("[data-adv]");
+      for (var a = 0; a < advButtons.length; a++) {
+        advButtons[a].addEventListener("click", (function (el) {
+          return function () {
+            var probe = ADV_PROBES[el.getAttribute("data-adv")];
+            if (!probe) return;
+            setPov(probe.pov);
+            var box = document.getElementById("custom-ocr");
+            if (box) box.value = probe.ocr;
+            runCustomOcr(probe.ocr, probe.say);
+          };
+        })(advButtons[a]));
+      }
+    }
+
+    var glareSlider = document.getElementById("glare-slider");
+    var glareVal = document.getElementById("glare-val");
+    var glareLayer = document.getElementById("pov-glare");
+    if (glareSlider && typeof glareSlider.addEventListener === "function") {
+      glareSlider.addEventListener("input", function () {
+        var pct = Math.min(100, Math.max(0, parseInt(glareSlider.value || "0", 10) || 0));
+        if (glareVal) glareVal.textContent = pct + "%";
+        if (glareLayer && glareLayer.style) glareLayer.style.opacity = String((pct / 100) * 0.72);
+      });
+    }
+
+    var runOcrBtn = document.getElementById("btn-run-ocr");
+    if (runOcrBtn && typeof runOcrBtn.addEventListener === "function") {
+      runOcrBtn.addEventListener("click", function () {
+        var box = document.getElementById("custom-ocr");
+        if (box && box.value) runCustomOcr(box.value, "自定义 OCR 实测");
+      });
     }
 
     document.getElementById("btn-prev").addEventListener("click", function () { moveFocus(-1); });

@@ -5,7 +5,7 @@
 
 - **公开源码仓库**：https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy
 - **免登录展示页与交互沙盘**：https://alphonshhhomenicmtu.github.io/glancemate-rokid-spatial-joy/
-- **本地回归状态（未发布）**：`80/80` Python `pytest` 全绿 · `34/34` Rokid AIUI 端侧与镜腿防抖回归全绿 · `gitleaks` 全仓 `0` 密钥泄露
+- **回归验证状态**：`94/94` Python `pytest` 全绿 · `39/39` Rokid AIUI 端侧与镜腿防抖回归全绿 · **`30/30` Wave-9R 盲测对抗回归全绿（macOS `arm64` + Linux `x86_64` Docker `C.UTF-8` / `C` 双 locale）** · `gitleaks` 全仓 `0` 密钥泄露
 
 ## 核心版本里程碑（v1.0.9 已上线）
 
@@ -18,7 +18,7 @@
    - `receipt_split_audit`：多币种小票明细核对、税费/小费抽取、多算差额告警与多人 AA 分摊（支持中英文自然语音人数抽取且不把语音指令误算作菜品行）。
    - `sign_nav_brief`：机场/地铁/禁入标识速译与单句可执行方向指引。
    - `tech_error_copilot`：免手持 OBD-II 与硬件错误码诊断（`P0300`、`E401`、`E502`、`OVERHEAT`）。
-   - `agora_voice_session`：语音打断（Barge-In）暂停/恢复播报与 Agora Conversational AI v2 `112` Turns Finished Webhook 适配。
+   - `agora_voice_session`：眼镜端本地语音打断（Barge-In）暂停/恢复播报；参考后端 `src/agora_adapter.py` 提供离线确定性状态机 / 凭据沙盒模式（`offline_mock` / `sandbox_credentials_configured`，默认 `outbound_http_sent: false`，不发起外网 Agora REST 请求）与支持可选 HMAC-SHA256 验签的 Agora Conversational AI v2 `112` Turns Finished Webhook 接收器。
    - 严格单绿光波导 HUD 预算：每帧 `<= 4` 行、每行 `<= 36` 显示单位（`18` 汉字 / `36` ASCII）、TTS 口播 `< 25` 英文词 / `<= 12s`。
 
 ## 一键本地验证（零密钥、全离线）
@@ -27,13 +27,16 @@
 git clone https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy.git
 cd glancemate-rokid-spatial-joy
 
-# 1. 运行 Python 后端与引擎回归测试（80/80 PASS）
+# 1. 运行 Python 后端与引擎回归测试（94/94 PASS）
 PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q
 
-# 2. 运行 Rokid AIUI 1.3.0 端侧引擎与 v1.0.9 镜腿防抖自动化回归（34/34 PASS）
+# 2. 运行 Rokid AIUI 1.3.0 端侧引擎与 v1.0.9 镜腿防抖自动化回归（39/39 PASS）
 node scripts/verify_aiui_v103.mjs
 
-# 3. 启动 FastAPI 后端与交互式单绿波导 HUD 模拟器
+# 3. 运行 Wave-9R 盲测对抗基准（30/30 PASS：全角日币、负折扣、BiDi/ANSI、Prompt 注入、Webhook 防护）
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/wave9r_blind_adversarial.py
+
+# 4. 启动 FastAPI 后端与交互式单绿波导 HUD 模拟器（含 Optical POV 透视模式与对抗探针）
 python3 -m uvicorn src.main:app --host 127.0.0.1 --port 8000
 # 浏览器打开 http://127.0.0.1:8000/
 ```
@@ -42,7 +45,7 @@ python3 -m uvicorn src.main:app --host 127.0.0.1 --port 8000
 
 ## 评审演示与在线展示（GitHub Pages）
 
-静态展示页：[`docs/index.html`](docs/index.html)（GitHub Pages 镜像），内置配音演示视频、三张单绿光波导 HUD 实拍截图与商店图标；点击 [`docs/demo-sandbox.html`](docs/demo-sandbox.html) 可免登录体验 8 个离线确定性场景与 `v1.0.9` 镜腿 6 焦点循环交互模拟器（零 CDN、零外部 API 调用）。
+静态展示页：[`docs/index.html`](docs/index.html)（GitHub Pages 镜像），内置配音演示视频、三张单绿光波导 HUD 模拟器渲染截图与商店图标；点击 [`docs/demo-sandbox.html`](docs/demo-sandbox.html) 可免登录体验 8 个离线确定性场景与 `v1.0.9` 镜腿 6 焦点循环交互模拟器（零 CDN、零外部 API 调用）。
 
 | 文件 | 说明 |
 | --- | --- |
@@ -77,7 +80,7 @@ bash scripts/export_static_studio.sh
 - `aiui_studio/`：已审核上线的 Rokid AIUI 1.3.0 纯端侧工程（`app.json`、`app.js`、`AGENTS.md`、`pages/index/index.ink`、`utils/engine.js`，版本 `1.0.9`）。
 - `src/`：FastAPI 参考后端、双语意图路由、FX/过敏原/小票审计引擎、4 行单绿 HUD 格式化器与 Agora v2 适配器。
 - `web/`：本地暗绿单绿波导 HUD 交互模拟器与实时行宽/耗时遥测面板。
-- `tests/`：Python 自动化回归与语音意图套件（`80/80 PASS`，全离线）。
-- `scripts/`：AIUI 端侧与镜腿防抖回归脚本（`verify_aiui_v103.mjs`，`34/34 PASS`）、静态导出脚本与 Cloud Run dry-run 脚本。
+- `tests/`：Python 自动化回归与语音意图套件（`94/94 PASS`，全离线）。
+- `scripts/`：AIUI 端侧与镜腿防抖回归脚本（`verify_aiui_v103.mjs`，`39/39 PASS`）、独立静态导出脚本（零外部路径依赖与断链检查）与 Cloud Run dry-run 脚本。
 - `docs/`：GitHub Pages 静态展示页、交互沙盘、配音视频、HUD 截图与商店图标。
-- `.env.example`：空白凭据占位模板；`.gitignore` 排除 `.env`、`dist-static/`、虚拟环境与缓存文件。
+- `.env.example`：空白凭据占位模板；`.gitignore` 排除 `.env`、`dist-static/`、`archive/`、虚拟环境与缓存文件。

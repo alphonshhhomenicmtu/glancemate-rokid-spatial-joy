@@ -137,3 +137,67 @@ def test_agora_endpoints_and_malformed_guard() -> None:
 
     r_empty_utt = client.post("/api/aiui/skill", json={"utterance": ""})
     assert r_empty_utt.status_code == 422
+
+    r_blank_utt = client.post("/api/aiui/skill", json={"utterance": "   \t\n  "})
+    assert r_blank_utt.status_code == 422
+
+
+def test_tech_overheat_chinese_keyword_parity() -> None:
+    """Chinese overheat queries must resolve to OVERHEAT diagnostic, matching on-device JS."""
+    resp = client.post(
+        "/api/aiui/skill",
+        json={"utterance": "服务器告警过热怎么排查"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["intent"] == "tech_error_copilot"
+    assert data["details"]["error_code"] == "OVERHEAT"
+    assert data["hud"]["metrics"]["within_hud_budget"] is True
+
+
+@pytest.mark.parametrize("fake_body", [
+    None,
+    {},
+    {"choices": []},
+    {"choices": [{"message": {"content": None}}]},
+    {"choices": [{"message": {"content": "   "}}]},
+    {"choices": ["not-a-dict"]},
+    "network_error",
+])
+def test_vlm_enrich_handles_network_drop_and_malformed_payload(monkeypatch: pytest.MonkeyPatch, fake_body) -> None:
+    """Optional VLM enrichment must fail open to offline_deterministic on errors or malformed JSON."""
+    import asyncio
+    import httpx
+    from src.config import Settings
+    from src.models import AIUISkillRequest
+    from src.skills import execute_skill
+
+    class _FakeResp:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self):
+            return fake_body
+
+    class _FakeClient:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:
+            return None
+
+        async def post(self, *args, **kwargs):
+            if fake_body == "network_error":
+                raise httpx.ConnectError("simulated network drop")
+            return _FakeResp()
+
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeClient)
+    cfg = Settings(offline_mock=False, vlm_base_url="http://127.0.0.1:9999/v1", vlm_api_key="")
+    req = AIUISkillRequest(utterance="帮我翻译这个菜单多少钱", ocr_text="Tonkotsu Ramen ¥1800")
+    res = asyncio.run(execute_skill(req, settings=cfg))
+    assert res.mode == "offline_deterministic"
+    assert "vlm_enrichment" not in res.details
+    assert res.hud.metrics.within_hud_budget is True

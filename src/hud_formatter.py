@@ -7,6 +7,7 @@ Enforces:
 """
 
 import re
+import unicodedata
 from typing import List, Tuple
 from .models import HUDFrame, HUDMetrics
 
@@ -14,7 +15,20 @@ MAX_LINES = 4
 MAX_DISPLAY_UNITS = 36  # 18 CJK chars * 2 = 36, or 36 ASCII chars * 1 = 36
 MAX_TTS_SECONDS = 12.0
 MAX_EN_TTS_WORDS = 24  # Strictly < 25 words
+MAX_EN_TTS_CHARS = 140
 MAX_ZH_TTS_CHARS = 54
+
+_ANSI_ESCAPE_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
+_CONTROL_AND_BIDI_RE = re.compile(
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]"
+)
+
+
+def sanitize_hud_text(text: str) -> str:
+    """Strip ANSI escapes, BiDi override/isolate controls, and NUL/C0 control bytes."""
+    cleaned = _ANSI_ESCAPE_RE.sub("", str(text or ""))
+    cleaned = _CONTROL_AND_BIDI_RE.sub("", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
 
 
 def _is_cjk(ch: str) -> bool:
@@ -25,12 +39,26 @@ def _is_cjk(ch: str) -> bool:
         or 0x3000 <= code <= 0x303F
         or 0xFF00 <= code <= 0xFFEF
         or 0x3040 <= code <= 0x30FF
+        or 0xAC00 <= code <= 0xD7A3
+        or 0xF900 <= code <= 0xFAFF
     )
 
 
 def char_display_width(ch: str) -> int:
-    """Return 2 for CJK/fullwidth characters and 1 for ASCII/halfwidth."""
-    return 2 if _is_cjk(ch) else 1
+    """Return 0 for combining/zero-width marks, 2 for wide CJK/Hangul/Emoji, 1 for narrow."""
+    if not ch:
+        return 0
+    code = ord(ch)
+    if code in (0x200B, 0x200C, 0x200D, 0xFE0E, 0xFE0F, 0xFEFF):
+        return 0
+    cat = unicodedata.category(ch)
+    if cat in ("Mn", "Me", "Cf"):
+        return 0
+    if _is_cjk(ch) or code >= 0x1F300 or (0x2600 <= code <= 0x27BF):
+        return 2
+    if unicodedata.east_asian_width(ch) in ("W", "F"):
+        return 2
+    return 1
 
 
 def line_display_width(text: str) -> int:
@@ -47,7 +75,7 @@ def count_cjk_and_ascii(text: str) -> Tuple[int, int]:
 
 def wrap_line_to_budget(text: str, max_units: int = MAX_DISPLAY_UNITS) -> List[str]:
     """Wrap a string into lines that strictly respect max_units (<=36 units)."""
-    cleaned = re.sub(r"\s+", " ", text.strip())
+    cleaned = sanitize_hud_text(text)
     if not cleaned:
         return []
 
@@ -57,6 +85,11 @@ def wrap_line_to_budget(text: str, max_units: int = MAX_DISPLAY_UNITS) -> List[s
 
     for ch in cleaned:
         w = char_display_width(ch)
+        if w == 0:
+            # Attach combining marks / variation selectors to previous base char
+            if current:
+                current += ch
+            continue
         if current_units + w > max_units:
             lines.append(current.rstrip())
             current = "" if ch == " " else ch
@@ -72,12 +105,17 @@ def wrap_line_to_budget(text: str, max_units: int = MAX_DISPLAY_UNITS) -> List[s
 
 def truncate_line_to_budget(text: str, max_units: int = MAX_DISPLAY_UNITS) -> str:
     """Truncate a single line with ellipsis if it exceeds max_units."""
-    if line_display_width(text) <= max_units:
-        return text
+    cleaned = sanitize_hud_text(text)
+    if line_display_width(cleaned) <= max_units:
+        return cleaned
     out = ""
     units = 0
-    for ch in text:
+    for ch in cleaned:
         w = char_display_width(ch)
+        if w == 0:
+            if out:
+                out += ch
+            continue
         if units + w > max_units - 2:
             return out.rstrip() + ".."
         out += ch
@@ -87,7 +125,7 @@ def truncate_line_to_budget(text: str, max_units: int = MAX_DISPLAY_UNITS) -> st
 
 def clamp_tts_summary(text: str, lang: str = "en") -> str:
     """Ensure TTS summary is < 25 English words and <= 12s spoken duration."""
-    cleaned = re.sub(r"\s+", " ", text.strip())
+    cleaned = sanitize_hud_text(text)
     if not cleaned:
         return "Done." if lang == "en" else "已完成。"
 
@@ -98,20 +136,25 @@ def clamp_tts_summary(text: str, lang: str = "en") -> str:
             return cleaned
         return cleaned[: MAX_ZH_TTS_CHARS - 1].rstrip("，,、 ") + "。"
 
-    # English-dominant TTS: strictly < 25 words (~2.3 words/sec -> <= 10.5s)
+    # English/mixed TTS: strictly < 25 words AND bounded character length for unspaced strings
     words = cleaned.split(" ")
-    if len(words) <= MAX_EN_TTS_WORDS:
-        return cleaned
-    return " ".join(words[:MAX_EN_TTS_WORDS]).rstrip(",;:") + "."
+    if len(words) > MAX_EN_TTS_WORDS:
+        cleaned = " ".join(words[:MAX_EN_TTS_WORDS]).rstrip(",;:") + "."
+    if len(cleaned) > MAX_EN_TTS_CHARS:
+        cleaned = cleaned[: MAX_EN_TTS_CHARS - 1].rstrip(",;: ") + "."
+    return cleaned
 
 
 def estimate_tts_seconds(text: str) -> float:
     """Estimate spoken TTS duration in seconds."""
-    cjk_count = sum(1 for c in text if _is_cjk(c))
-    if cjk_count > len(text) * 0.3:
-        return round(max(0.8, len(text) / 4.5), 2)
-    words = [w for w in re.split(r"\s+", text.strip()) if w]
-    return round(max(0.8, len(words) / 2.3), 2)
+    cleaned = sanitize_hud_text(text)
+    if not cleaned:
+        return 0.8
+    cjk_count = sum(1 for c in cleaned if _is_cjk(c))
+    if cjk_count > len(cleaned) * 0.3:
+        return round(max(0.8, len(cleaned) / 4.5), 2)
+    words = [w for w in re.split(r"\s+", cleaned) if w]
+    return round(max(0.8, len(words) / 2.3, len(cleaned) / 14.0), 2)
 
 
 def count_tts_words(text: str) -> int:

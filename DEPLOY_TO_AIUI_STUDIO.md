@@ -1,41 +1,45 @@
-# Deploy GlanceMate / 镜译通 to Rokid AIUI Studio (Day-1 Guide)
+# Deploy GlanceMate / 镜译通 (`v1.0.9`) to Rokid AIUI Studio
 
-> **Zero physical glasses required** — Rokid AIUI Studio provides a full browser simulator and direct store publishing to start accruing weekly rolling cash + 30% live invocation score.
+> **Pure On-Device AIUI 1.3.0 (`v1.0.9`) — Zero external backend or physical glasses required to simulate and package.**
 
-## Step 1: Host the FastAPI Skill Backend
+## Step 1: Import the On-Device AIUI Studio Package (`aiui_studio/`)
 
-Deploy this repository to any HTTPS endpoint (e.g. Aliyun ECS, Tencent Cloud, Railway, or Fly.io):
+1. Open **Rokid AIUI Studio** (`https://aiui-global.rokid.com/` or domestic `https://aiui.rokid.com/`).
+2. Create or open the AIUI Agent project (`镜译通GlanceMate`, canonical version **`v1.0.9`**).
+3. Import `aiui_studio/` directly from GitHub or local files:
+   - `aiui_studio/app.json`
+   - `aiui_studio/app.js` (pure on-device `v1.0.9` — **no external `SKILL_ENDPOINT` or Cloud Run URL needed**)
+   - `aiui_studio/pages/index/index.ink`
+   - `aiui_studio/utils/engine.js`
+4. Click **Preview / Simulate** in AIUI Studio to verify monochrome green HUD rendering (`#40ff5e` on `#000000`, `<= 4` lines, `<= 36` display units, and 6-focus temple swipe loop).
+
+## Step 2 (Optional): Run the FastAPI Reference Backend & Local Simulator
+
+If you also want to run the optional Python FastAPI reference server (`src/`, `v1.0.9`) and browser HUD simulator:
 
 ```bash
 pip install -r requirements.txt
-uvicorn src.main:app --host 0.0.0.0 --port 8000
+uvicorn src.main:app --host 127.0.0.1 --port 8000
 ```
 
 Optional environment variables (leave unset for deterministic offline mode):
-- `GLANCEMATE_OFFLINE_MOCK=false`
-- `VLM_BASE_URL=https://your-vlm-endpoint/v1` (e.g. `Qwen2.5-VL` / `Qwen3` on GPU)
+- `GLANCEMATE_OFFLINE_MOCK=true` (default)
+- `VLM_BASE_URL=https://your-vlm-endpoint/v1` (OpenAI-compatible VLM hook when `GLANCEMATE_OFFLINE_MOCK=false`)
 - `VLM_API_KEY=...`
 - `ROKID_AGENT_ID=glancemate-aiui-agent`
-- `ROKID_SK=...`
-- `AGORA_APP_ID=...` (for Agora Conversational AI Special Prize)
+- `AGORA_APP_ID=...` (enables `sandbox_credentials_configured` labeling on the local Agora v2 adapter; `outbound_http_sent: false`)
+- `AGORA_WEBHOOK_SECRET=...` (enables `X-Agora-Signature` HMAC-SHA256 verification on `POST /api/agora/webhook`)
 
-## Step 2: Import into Rokid AIUI Studio
+## Step 3 (Optional): Agora Conversational AI v2 Reference Adapter
 
-1. Open **Rokid AIUI Studio** (`https://aiui-global.rokid.com/` or domestic `open.rokid.com` AIUI Studio).
-2. Create a new AIUI Agent project (`GlanceMate 镜译通`).
-3. Copy the files from `aiui_studio/` into your AIUI Studio workspace:
-   - `aiui_studio/app.json`
-   - `aiui_studio/app.js` — update `SKILL_ENDPOINT` to your HTTPS URL (`https://<your-domain>/api/aiui/skill`)
-   - `aiui_studio/pages/index/index.ink`
-4. Click **Preview / Simulate** in AIUI Studio to verify monochrome green HUD rendering (`#00ff88`, 4-line budget).
+- `POST /api/agora/session` runs the local deterministic barge-in state machine (`offline_mock` or `sandbox_credentials_configured`, zero outbound REST requests by default).
+- `POST /api/agora/webhook` validates and ingests Agora `eventType: 112` (`Turns Finished`) webhooks with optional HMAC-SHA256 verification (`AGORA_WEBHOOK_SECRET`).
 
-## Step 3: Connect Agora Conversational AI (Stackable Special Prize)
+## Step 4: Verify Locally Before Build & Review
 
-1. In Agora Console, enable **Conversational AI Engine v2**.
-2. Point the webhook callback URL to `https://<your-domain>/api/agora/webhook` (handles `112` Turns Finished events and barge-in playback metrics).
-3. Test barge-in via `POST /api/agora/session` with `{"action": "barge_in"}`.
-
-## Step 4: Publish & Drive Weekly Rolling Invocations
-
-1. Submit the Agent in Rokid AIUI Studio for Store review.
-2. Share the 5 daily high-frequency triggers (`翻译菜单`, `小票AA`, `路牌指引`, `错误码排查`, `语音打断`) in the Rokid developer community to maximize daily active invocations (30% of final score + weekly rolling cash!).
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q       # 94/94 PASS
+node scripts/verify_aiui_v103.mjs                    # 39/39 PASS
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/wave9r_blind_adversarial.py  # 30/30 PASS (Docker x86_64 C.UTF-8/C)
+bash scripts/export_static_studio.sh                 # dist-static/ ready (0 broken links)
+```

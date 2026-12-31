@@ -100,6 +100,22 @@ def test_receipt_split_count_inferred_without_fake_line_item(utterance: str, exp
     assert res["per_person_orig"] == round(20.0 / expected_split, 2)
 
 
+def test_receipt_rmb_currency_word_not_misparsed_as_split_count() -> None:
+    """'280人民币' or '100人员' must never be parsed as 280 or 100 people splitting the bill."""
+    res_single = audit_receipt("拉面 180\n饮料 100\n合计 280人民币")
+    assert res_single["currency"] == "CNY"
+    assert res_single["split_count"] == 1
+    assert res_single["per_person_cny"] == 280.0
+
+    res_three = audit_receipt("一共280人民币，3个人AA\n拉面 180\n饮料 100\n合计 ¥280")
+    assert res_three["split_count"] == 3
+    assert res_three["per_person_cny"] == round(280.0 / 3, 2)
+
+    res_year_guard = audit_receipt("Order 2026人\nTea $10.00\nTotal $10.00")
+    assert res_year_guard["split_count"] == 1
+    assert res_year_guard["per_person_orig"] == 10.0
+
+
 
 @pytest.mark.parametrize("dish_text,expected_key", [
     ("Pad Thai with crushed peanut", "peanut"),

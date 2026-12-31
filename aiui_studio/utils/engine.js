@@ -6,6 +6,7 @@ export const HUD_LIMITS = {
   MAX_DISPLAY_UNITS: 36, // <= 18 CJK chars (2 units each) or <= 36 ASCII chars (1 unit each)
   MAX_TTS_SECONDS: 12.0,
   MAX_EN_TTS_WORDS: 24,
+  MAX_EN_TTS_CHARS: 140,
   MAX_ZH_TTS_CHARS: 54,
 };
 
@@ -290,6 +291,56 @@ function formatCompactNumber(num) {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, '');
 }
 
+const ANSI_ESCAPE_RE = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))/g;
+const CONTROL_AND_BIDI_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const NUM_PATTERN_SRC = '(?:[0-9]{1,3}(?:\\.[0-9]{3})+,[0-9]{1,2}|[0-9]+,[0-9]{1,2}(?![0-9])|[0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?)';
+const PREFIX_PRICE_RE = new RegExp(`(JPY|EUR|USD|GBP|THB|CNY|RMB|US\\$|€|\\$|£|฿|¥|￥)\\s*(${NUM_PATTERN_SRC})`, 'i');
+const SUFFIX_PRICE_RE = new RegExp(`(${NUM_PATTERN_SRC})\\s*(JPY|EUR|USD|GBP|THB|CNY|RMB|日元|円|欧元|美元|英镑|泰铢|人民币|yen|baht|€|\\$|£|฿|¥|￥)`, 'i');
+
+export function sanitizeHudText(text) {
+  return String(text || '')
+    .replace(ANSI_ESCAPE_RE, '')
+    .replace(CONTROL_AND_BIDI_RE, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function normalizeOcrText(text) {
+  let out = '';
+  for (const ch of String(text || '')) {
+    const code = ch.codePointAt(0);
+    if (code === 0x3000) {
+      out += ' ';
+    } else if (code >= 0xff01 && code <= 0xff5e) {
+      out += String.fromCodePoint(code - 0xfee0);
+    } else if (code === 0x2212) {
+      out += '-';
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function parseLocalizedNumber(raw) {
+  let s = String(raw || '').trim();
+  if (s.includes(',') && s.includes('.')) {
+    if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  } else if (s.includes(',')) {
+    const parts = s.split(',');
+    if (parts.length === 2 && parts[1].length >= 1 && parts[1].length <= 2) {
+      s = `${parts[0]}.${parts[1]}`;
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  }
+  return Number.parseFloat(s);
+}
+
 export function isCjkChar(ch) {
   if (!ch) return false;
   const code = ch.codePointAt(0);
@@ -298,12 +349,42 @@ export function isCjkChar(ch) {
     (code >= 0x3400 && code <= 0x4dbf) ||
     (code >= 0x3000 && code <= 0x303f) ||
     (code >= 0xff00 && code <= 0xffef) ||
-    (code >= 0x3040 && code <= 0x30ff)
+    (code >= 0x3040 && code <= 0x30ff) ||
+    (code >= 0xac00 && code <= 0xd7a3) ||
+    (code >= 0xf900 && code <= 0xfaff)
+  );
+}
+
+function isZeroWidthCode(code) {
+  return (
+    (code >= 0x0300 && code <= 0x036f) ||
+    (code >= 0x1ab0 && code <= 0x1aff) ||
+    (code >= 0x1dc0 && code <= 0x1dff) ||
+    (code >= 0x20d0 && code <= 0x20ff) ||
+    (code >= 0xfe20 && code <= 0xfe2f) ||
+    (code >= 0x200b && code <= 0x200f) ||
+    (code >= 0x202a && code <= 0x202e) ||
+    (code >= 0x2066 && code <= 0x2069) ||
+    (code >= 0xfe00 && code <= 0xfe0f) ||
+    code === 0xfeff
   );
 }
 
 export function charDisplayWidth(ch) {
-  return isCjkChar(ch) ? 2 : 1;
+  if (!ch) return 0;
+  const code = ch.codePointAt(0);
+  if (isZeroWidthCode(code)) return 0;
+  if (
+    isCjkChar(ch) ||
+    (code >= 0x1100 && code <= 0x115f) ||
+    (code >= 0x2e80 && code <= 0x33ff) ||
+    (code >= 0x20000 && code <= 0x2fa1f) ||
+    (code >= 0x2600 && code <= 0x27bf) ||
+    code >= 0x1f300
+  ) {
+    return 2;
+  }
+  return 1;
 }
 
 export function lineDisplayWidth(text) {
@@ -315,7 +396,7 @@ export function lineDisplayWidth(text) {
 }
 
 export function wrapLineToBudget(text, maxUnits = HUD_LIMITS.MAX_DISPLAY_UNITS) {
-  const cleaned = String(text || '').trim().replace(/\s+/g, ' ');
+  const cleaned = sanitizeHudText(text);
   if (!cleaned) return [];
 
   const lines = [];
@@ -324,6 +405,10 @@ export function wrapLineToBudget(text, maxUnits = HUD_LIMITS.MAX_DISPLAY_UNITS) 
 
   for (const ch of cleaned) {
     const w = charDisplayWidth(ch);
+    if (w === 0) {
+      if (current) current += ch;
+      continue;
+    }
     if (currentUnits + w > maxUnits) {
       lines.push(current.trimEnd());
       current = ch === ' ' ? '' : ch;
@@ -341,7 +426,7 @@ export function wrapLineToBudget(text, maxUnits = HUD_LIMITS.MAX_DISPLAY_UNITS) 
 }
 
 export function truncateLineToBudget(text, maxUnits = HUD_LIMITS.MAX_DISPLAY_UNITS) {
-  const raw = String(text || '').trim();
+  const raw = sanitizeHudText(text);
   if (lineDisplayWidth(raw) <= maxUnits) {
     return raw;
   }
@@ -349,6 +434,10 @@ export function truncateLineToBudget(text, maxUnits = HUD_LIMITS.MAX_DISPLAY_UNI
   let units = 0;
   for (const ch of raw) {
     const w = charDisplayWidth(ch);
+    if (w === 0) {
+      if (out) out += ch;
+      continue;
+    }
     if (units + w > maxUnits - 2) {
       return `${out.trimEnd()}..`;
     }
@@ -359,35 +448,44 @@ export function truncateLineToBudget(text, maxUnits = HUD_LIMITS.MAX_DISPLAY_UNI
 }
 
 export function clampTtsSummary(text, lang = 'zh') {
-  const cleaned = String(text || '').trim().replace(/\s+/g, ' ');
+  const cleaned = sanitizeHudText(text);
   if (!cleaned) {
     return lang === 'en' ? 'Done.' : '已完成。';
   }
+  const cps = Array.from(cleaned);
   let cjkCount = 0;
-  for (const ch of cleaned) {
+  for (const ch of cps) {
     if (isCjkChar(ch)) cjkCount += 1;
   }
-  if (cjkCount > cleaned.length * 0.3) {
-    if (cleaned.length <= HUD_LIMITS.MAX_ZH_TTS_CHARS) return cleaned;
-    return `${cleaned.slice(0, HUD_LIMITS.MAX_ZH_TTS_CHARS - 1).replace(/[，,、\s]+$/, '')}。`;
+  if (cjkCount > cps.length * 0.3) {
+    if (cps.length <= HUD_LIMITS.MAX_ZH_TTS_CHARS) return cleaned;
+    return `${cps.slice(0, HUD_LIMITS.MAX_ZH_TTS_CHARS - 1).join('').replace(/[，,、\s]+$/, '')}。`;
   }
-  const words = cleaned.split(' ').filter(Boolean);
-  if (words.length <= HUD_LIMITS.MAX_EN_TTS_WORDS) return cleaned;
-  return `${words.slice(0, HUD_LIMITS.MAX_EN_TTS_WORDS).join(' ').replace(/[,;:]+$/, '')}.`;
+  let out = cleaned;
+  const words = out.split(' ').filter(Boolean);
+  if (words.length > HUD_LIMITS.MAX_EN_TTS_WORDS) {
+    out = `${words.slice(0, HUD_LIMITS.MAX_EN_TTS_WORDS).join(' ').replace(/[,;:]+$/, '')}.`;
+  }
+  const outCps = Array.from(out);
+  if (outCps.length > HUD_LIMITS.MAX_EN_TTS_CHARS) {
+    out = `${outCps.slice(0, HUD_LIMITS.MAX_EN_TTS_CHARS - 1).join('').replace(/[,;:\s]+$/, '')}.`;
+  }
+  return out;
 }
 
 export function estimateTtsSeconds(text) {
-  const raw = String(text || '').trim();
+  const raw = sanitizeHudText(text);
   if (!raw) return 0.8;
+  const cps = Array.from(raw);
   let cjkCount = 0;
-  for (const ch of raw) {
+  for (const ch of cps) {
     if (isCjkChar(ch)) cjkCount += 1;
   }
-  if (cjkCount > raw.length * 0.3) {
-    return round2(Math.max(0.8, raw.length / 4.5));
+  if (cjkCount > cps.length * 0.3) {
+    return round2(Math.max(0.8, cps.length / 4.5));
   }
   const words = raw.split(/\s+/).filter(Boolean);
-  return round2(Math.max(0.8, words.length / 2.3));
+  return round2(Math.max(0.8, words.length / 2.3, cps.length / 14.0));
 }
 
 export function formatHudFrame(rawLines, rawTts, lang = 'zh') {
@@ -464,13 +562,11 @@ function disambiguateYuanSymbol(text, symbolIndex, amount) {
 }
 
 export function detectCurrencyAndAmount(text) {
-  const input = String(text || '');
-  const prefixMatch = input.match(
-    /(JPY|EUR|USD|GBP|THB|CNY|RMB|US\$|€|\$|£|฿|¥|￥)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)/i,
-  );
+  const input = normalizeOcrText(text);
+  const prefixMatch = input.match(PREFIX_PRICE_RE);
   if (prefixMatch) {
     const rawCur = prefixMatch[1];
-    const amount = Number.parseFloat(prefixMatch[2].replace(/,/g, ''));
+    const amount = parseLocalizedNumber(prefixMatch[2]);
     if (rawCur === '¥' || rawCur === '￥') {
       return {
         currency: disambiguateYuanSymbol(input, prefixMatch.index || 0, amount),
@@ -480,24 +576,33 @@ export function detectCurrencyAndAmount(text) {
     return { currency: normalizeCurrency(rawCur, amount), amount };
   }
 
-  const suffixMatch = input.match(
-    /([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*(JPY|EUR|USD|GBP|THB|CNY|RMB|日元|円|欧元|美元|英镑|泰铢|人民币|yen|baht)/i,
-  );
+  const suffixMatch = input.match(SUFFIX_PRICE_RE);
   if (suffixMatch) {
-    const amount = Number.parseFloat(suffixMatch[1].replace(/,/g, ''));
-    return { currency: normalizeCurrency(suffixMatch[2], amount), amount };
+    const amount = parseLocalizedNumber(suffixMatch[1]);
+    const rawCur = suffixMatch[2];
+    if (rawCur === '¥' || rawCur === '￥') {
+      const symPos = (suffixMatch.index || 0) + suffixMatch[0].length - rawCur.length;
+      return {
+        currency: disambiguateYuanSymbol(input, symPos, amount),
+        amount,
+      };
+    }
+    return { currency: normalizeCurrency(rawCur, amount), amount };
   }
 
   return { currency: null, amount: null };
 }
 
 export function convertToCny(amount, currency) {
-  const rate = FX_TO_CNY[String(currency || 'CNY').toUpperCase()] ?? 1.0;
-  return round2(Number(amount) * rate);
+  const num = Number(amount);
+  if (!Number.isFinite(num)) return 0;
+  const key = String(currency || 'CNY').toUpperCase();
+  const rate = Object.prototype.hasOwnProperty.call(FX_TO_CNY, key) ? FX_TO_CNY[key] : 1.0;
+  return round2(num * rate);
 }
 
 export function detectAllergens(text, dietaryProfile = []) {
-  const lowered = String(text || '').toLowerCase();
+  const lowered = normalizeOcrText(text).toLowerCase();
   const dehyphen = lowered.replace(/[-_]+/g, ' ');
   const profileSet = new Set(
     (dietaryProfile || []).map((p) => String(p).toLowerCase().trim()),
@@ -531,7 +636,7 @@ export function detectAllergens(text, dietaryProfile = []) {
 }
 
 export function translateDishName(text) {
-  const lowered = String(text || '').toLowerCase();
+  const lowered = normalizeOcrText(text).toLowerCase();
   for (const [enName, zhName] of Object.entries(DISH_TRANSLATIONS)) {
     if (lowered.includes(enName)) return zhName;
   }
@@ -539,18 +644,25 @@ export function translateDishName(text) {
 }
 
 export function auditReceipt(text, explicitSplitCount = null) {
-  const input = String(text || '');
+  const input = normalizeOcrText(text);
   const detected = detectCurrencyAndAmount(input);
   const currency = detected.currency || 'USD';
 
-  let splitCount = explicitSplitCount;
+  let splitCount = Number.isFinite(Number(explicitSplitCount)) && Number(explicitSplitCount) >= 1
+    ? Math.min(50, Math.floor(Number(explicitSplitCount)))
+    : null;
   if (splitCount == null) {
-    const mSplit = input.match(
-      /(?:split(?:\s+\w+){0,3}\s+(?:by|between)|divide(?:\s+\w+){0,3}\s+by)\s*(\d+)|(\d+)\s*(?:people|persons|ways|个人|人分|人AA|人)/i,
-    );
-    if (mSplit) {
+    const splitRe =
+      /(?:split(?:\s+\w+){0,3}\s+(?:by|between)|divide(?:\s+\w+){0,3}\s+by)\s*(\d+)|(\d+)\s*(?:people|persons|ways|个人|人分|人AA|人(?![民员类]))/gi;
+    let mSplit;
+    while ((mSplit = splitRe.exec(input)) !== null) {
       const numStr = mSplit[1] || mSplit[2];
-      if (numStr) splitCount = Math.max(1, Number.parseInt(numStr, 10));
+      if (!numStr) continue;
+      const parsed = Number.parseInt(numStr, 10);
+      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 50) {
+        splitCount = parsed;
+        break;
+      }
     }
   }
   if (!splitCount || splitCount < 1) splitCount = 1;
@@ -559,26 +671,37 @@ export function auditReceipt(text, explicitSplitCount = null) {
   let tip = 0;
   let explicitTotal = null;
   const items = [];
-  const currencyTokenRe = /(?:JPY|EUR|USD|GBP|THB|CNY|RMB|€|\$|£|฿|¥|￥)/i;
+  const currencyTokenRe = /(?:JPY|EUR|USD|GBP|THB|CNY|RMB|日元|円|欧元|美元|英镑|泰铢|人民币|€|\$|£|฿|¥|￥)/i;
   const splitCmdRe = /(?:\bsplit\b|\bdivide\b|(?<![A-Za-z])AA(?![A-Za-z])|平摊|人均|几个人分|每人)/i;
+  const tenderLineRe = /^\s*(?:cash|paid|tender(?:ed)?|change|visa|mastercard|amex|card|auth|approval|现金|实收|找零|刷卡)\b/i;
+  const metaLineRe = /^\s*(?:table|tbl|seat|guests?|party|pax|covers?|order\s*(?:#|no\.?|id|\d)|check\s*#|receipt\s*#|invoice\s*#|date|time|tel|phone|fax|temp(?:erature)?|server|cashier|clerk|station|桌号|人数|单号|订单|日期|时间|电话)\b/i;
+  const tempUnitRe = /(?:°\s*[CF]|℃|℉)\s*$/i;
+  const dateTimePhoneRe = /(?:\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d{2,4}-\d{3,4}-\d{4}\b)/;
+  const discountRe = /\b(?:discount|coupon|promo|voucher|rebate|off)\b|折扣|优惠|减免|满减/i;
+  const unitTailSrc = '(?:\\s*(?:JPY|EUR|USD|GBP|THB|CNY|RMB|日元|円|欧元|美元|英镑|泰铢|人民币|元|yen|baht|€|\\$|£|฿|¥|￥))?';
+  const endNumRe = new RegExp(`(-\\s*)?(?:(?:JPY|EUR|USD|GBP|THB|CNY|RMB|US\\$|€|\\$|£|฿|¥|￥)\\s*(-\\s*)?)?(${NUM_PATTERN_SRC})${unitTailSrc}\\s*$`, 'i');
+  const inlineNumRe = new RegExp(`(-\\s*)?(?:JPY|EUR|USD|GBP|THB|CNY|RMB|US\\$|€|\\$|£|฿|¥|￥)\\s*(-\\s*)?(${NUM_PATTERN_SRC})`, 'i');
+  const stripLabelRe = new RegExp(`(?:-\\s*)?(?:JPY|EUR|USD|GBP|THB|CNY|RMB|US\\$|€|\\$|£|฿|¥|￥)?\\s*(?:-\\s*)?${NUM_PATTERN_SRC}${unitTailSrc}\\s*$`, 'i');
 
   const rawLines = input.split(/[\n;]+/);
   for (const rawLine of rawLines) {
     const line = rawLine.trim();
     if (!line) continue;
-    if (splitCmdRe.test(line) && !currencyTokenRe.test(line) && !/\btotal\b|合计|总计|实付|\btax\b|\btip\b/i.test(line)) {
+    if (tenderLineRe.test(line) || tempUnitRe.test(line)) continue;
+    const hasLineCurrency = currencyTokenRe.test(line);
+    if (!hasLineCurrency && (metaLineRe.test(line) || dateTimePhoneRe.test(line))) continue;
+    if (splitCmdRe.test(line) && !hasLineCurrency && !/\btotal\b|合计|总计|实付|\btax\b|\btip\b/i.test(line)) {
       continue;
     }
 
-    let mNum = line.match(/([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*$/);
+    let mNum = line.match(endNumRe);
     if (!mNum) {
-      mNum = line.match(
-        /(?:JPY|EUR|USD|GBP|THB|CNY|RMB|€|\$|£|฿|¥|￥)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)/i,
-      );
+      mNum = line.match(inlineNumRe);
     }
     if (!mNum) continue;
 
-    const val = Number.parseFloat(mNum[1].replace(/,/g, ''));
+    const isNegative = Boolean(mNum[1] || mNum[2]);
+    const val = parseLocalizedNumber(mNum[3]);
     const lowerLine = line.toLowerCase();
 
     if (/\btotal\b|合计|总计|实付/.test(lowerLine)) {
@@ -590,10 +713,11 @@ export function auditReceipt(text, explicitSplitCount = null) {
     } else if (/\bsubtotal\b|小计/.test(lowerLine)) {
       continue;
     } else {
+      const signedVal = isNegative || (discountRe.test(line) && line.includes('-')) ? -Math.abs(val) : val;
       const label = line
-        .replace(/(?:JPY|EUR|USD|GBP|THB|€|\$|£|฿|¥|￥)?\s*[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?\s*$/i, '')
+        .replace(stripLabelRe, '')
         .replace(/^[\s:-]+|[\s:-]+$/g, '');
-      items.push({ label: label || 'Item', amount: val });
+      items.push({ label: label || 'Item', amount: signedVal });
     }
   }
 
@@ -628,7 +752,9 @@ export function auditReceipt(text, explicitSplitCount = null) {
 }
 
 export function analyzeRoadSign(utterance = '', ocrText = '', lang = 'zh') {
-  const combined = `${utterance} ${ocrText}`.trim();
+  const normUtt = normalizeOcrText(utterance);
+  const normOcr = normalizeOcrText(ocrText);
+  const combined = `${normUtt} ${normOcr}`.trim();
   let matched = null;
   for (const entry of SIGN_PATTERNS) {
     if (entry.pattern.test(combined)) {
@@ -645,7 +771,7 @@ export function analyzeRoadSign(utterance = '', ocrText = '', lang = 'zh') {
     enSteps: 'Rescan or ask for help.',
   };
   const isRestricted = info.id === 'restricted_area';
-  const source = ocrText.trim() || utterance;
+  const source = normOcr.trim() || normUtt;
   const targets = [];
   if (!isRestricted) {
     const target = /\b(gate|exit|platform)\s*([a-z]?\d{1,4}[a-z]?|[a-z])\b/gi;
@@ -682,7 +808,7 @@ export function analyzeRoadSign(utterance = '', ocrText = '', lang = 'zh') {
 }
 
 export function diagnoseTechError(utterance = '', ocrText = '', lang = 'zh') {
-  const combined = `${utterance} ${ocrText}`.trim();
+  const combined = normalizeOcrText(`${utterance} ${ocrText}`).trim();
   const upper = combined.toUpperCase();
 
   let hitCode = null;
@@ -747,9 +873,16 @@ export function analyzeMenuAndAllergens(
   dietaryProfile = [],
   lang = 'zh',
 ) {
-  const combined = `${utterance} ${ocrText}`.trim();
-  const detected = detectCurrencyAndAmount(combined);
-  const allergens = detectAllergens(ocrText.trim() || utterance, dietaryProfile);
+  const cleanOcr = String(ocrText || '').trim();
+  const combined = `${cleanOcr} ${utterance}`.trim();
+  let detected = cleanOcr ? detectCurrencyAndAmount(cleanOcr) : { currency: null, amount: null };
+  if (!detected.currency || !Number.isFinite(detected.amount)) {
+    detected = detectCurrencyAndAmount(utterance);
+  }
+  if (!detected.currency || !Number.isFinite(detected.amount)) {
+    detected = detectCurrencyAndAmount(combined);
+  }
+  const allergens = detectAllergens(cleanOcr || utterance, dietaryProfile);
   const dishZh = translateDishName(combined);
   const { currency, amount } = detected;
   if (!currency || !Number.isFinite(amount)) {
@@ -889,10 +1022,15 @@ export function createBargeInState() {
 }
 
 export function applyBargeInAction(prevState, action = 'toggle') {
-  const base = prevState || createBargeInState();
+  const base = prevState && typeof prevState === 'object' ? prevState : createBargeInState();
   const normalized = String(action || 'toggle').toLowerCase();
+  const prevPaused = Boolean(base.paused);
+  const prevCount =
+    Number.isFinite(Number(base.interruptedCount)) && Number(base.interruptedCount) >= 0
+      ? Math.floor(Number(base.interruptedCount))
+      : 0;
 
-  let nextPaused = base.paused;
+  let nextPaused = prevPaused;
   let lastAction = normalized;
 
   if (
@@ -906,17 +1044,14 @@ export function applyBargeInAction(prevState, action = 'toggle') {
     nextPaused = false;
     lastAction = 'resume';
   } else {
-    nextPaused = !base.paused;
+    nextPaused = !prevPaused;
     lastAction = nextPaused ? 'barge_in' : 'resume';
   }
 
   return {
     paused: nextPaused,
     turnStatus: nextPaused ? 'PAUSED' : 'LIVE',
-    interruptedCount:
-      nextPaused && !base.paused
-        ? base.interruptedCount + 1
-        : base.interruptedCount,
+    interruptedCount: nextPaused && !prevPaused ? prevCount + 1 : prevCount,
     lastAction,
   };
 }
@@ -941,8 +1076,9 @@ export function detectLanguage(utterance = '', ocrText = '') {
 }
 
 export function classifyIntent(utterance = '', ocrText = '') {
-  const utt = String(utterance || '');
-  const combined = `${utt} ${ocrText || ''}`.trim();
+  const utt = normalizeOcrText(utterance);
+  const ocr = normalizeOcrText(ocrText);
+  const combined = `${utt} ${ocr}`.trim();
 
   if (/打断|插话|暂停播报|别说了|停一下|闭嘴|\bbarge[\s-]?in\b|\binterrupt\b|\bstop talking\b|\bpause\b/i.test(utt)) {
     return 'barge_in_pause';
@@ -952,19 +1088,47 @@ export function classifyIntent(utterance = '', ocrText = '') {
   }
 
   if (RESTRICTED_SIGN.test(combined)) return 'sign';
-  const scores = { menu: 0, receipt: 0, sign: 0, tech: 0 };
 
-  if (/\breceipt\b|\bbill\b|\binvoice\b|小票|账单|买单|结账|发票|明细/i.test(combined)) scores.receipt += 3.0;
-  if (/\bsplit\b|\bper person\b|\bdivide by\b|(?<![A-Za-z])AA(?![A-Za-z])|平摊|人均|几个人分|每人/i.test(combined)) scores.receipt += 4.0;
-  if (/\btip\b|\bgratuity\b|\btax\b|\bvat\b|小费|服务费|税费|消费税/i.test(combined)) scores.receipt += 2.2;
+  const ruleGroups = {
+    receipt: [
+      [/\breceipt\b|\bbill\b|\binvoice\b|小票|账单|买单|结账|发票|明细/i, 3.0],
+      [/\bsplit\b|\bper person\b|\bdivide by\b|(?<![A-Za-z])AA(?![A-Za-z])|平摊|人均|几个人分|每人/i, 4.0],
+      [/\btip\b|\bgratuity\b|\btax\b|\bvat\b|小费|服务费|税费|消费税/i, 2.2],
+    ],
+    menu: [
+      [/\bmenu\b|\bdish\b|\bprice\b|\bhow much\b|菜单|点菜|点餐|多少钱|汇率|换算|折合人民币/i, 2.8],
+      [/\ballerg|\bpeanut|\bshellfish|\bseafood|\bhalal|\bgluten|\bpork|\bdairy|过敏|花生|海鲜|贝类|虾|蟹|清真|麸质|猪肉|乳制品|忌口/i, 3.2],
+      [/(JPY|EUR|USD|GBP|THB|日元|欧元|美元|英镑|泰铢|¥|￥|€|\$|£|฿)/i, 1.6],
+    ],
+    sign: [
+      [/\bsign\b|\bexit\b|\bplatform\b|\bgate\b|\bsubway\b|\bmetro\b|\bairport\b|\btransfer\b|\bterminal\b|路牌|指示牌|站台|出口|登机口|地铁|换乘|机场|怎么走|往哪走|航站楼|禁止入内|staff only|no entry/i, 3.2],
+    ],
+    tech: [
+      [/\berror\b|\bfault\b|\bwarning\b|\bobd\b|\boverheat\b|\bE\d{3,4}\b|\bP0\d{3}\b|报错|错误码|故障|仪表盘|告警|怎么修|排查|过热/i, 3.6],
+    ],
+  };
 
-  if (/\bmenu\b|\bdish\b|\bprice\b|\bhow much\b|菜单|点菜|点餐|多少钱|汇率|换算|折合人民币/i.test(combined)) scores.menu += 2.8;
-  if (/\ballerg|\bpeanut|\bshellfish|\bseafood|\bhalal|\bgluten|\bpork|\bdairy|过敏|花生|海鲜|贝类|虾|蟹|清真|麸质|猪肉|乳制品|忌口/i.test(combined)) scores.menu += 3.2;
-  if (/(JPY|EUR|USD|GBP|THB|日元|欧元|美元|英镑|泰铢|¥|￥|€|\$|£|฿)/i.test(combined)) scores.menu += 1.6;
+  const uttScores = { menu: 0, receipt: 0, sign: 0, tech: 0 };
+  const ocrScores = { menu: 0, receipt: 0, sign: 0, tech: 0 };
 
-  if (/\bsign\b|\bexit\b|\bplatform\b|\bgate\b|\bsubway\b|\bmetro\b|\bairport\b|\btransfer\b|\bterminal\b|路牌|指示牌|站台|出口|登机口|地铁|换乘|机场|怎么走|往哪走|航站楼|禁止入内|staff only|no entry/i.test(combined)) scores.sign += 3.2;
+  for (const [modeKey, rules] of Object.entries(ruleGroups)) {
+    for (const [re, weight] of rules) {
+      if (re.test(utt)) {
+        uttScores[modeKey] += weight * 1.4;
+      } else if (ocr && re.test(ocr)) {
+        ocrScores[modeKey] += weight;
+      }
+    }
+  }
 
-  if (/\berror\b|\bfault\b|\bwarning\b|\bobd\b|\boverheat\b|\bE\d{3,4}\b|\bP0\d{3}\b|报错|错误码|故障|仪表盘|告警|怎么修|排查|过热/i.test(combined)) scores.tech += 3.6;
+  const maxUtt = Math.max(uttScores.menu, uttScores.receipt, uttScores.sign, uttScores.tech);
+  const ocrCap = maxUtt >= 3.0 ? 2.2 : 6.0;
+  const scores = {
+    menu: uttScores.menu + Math.min(ocrScores.menu, ocrCap),
+    receipt: uttScores.receipt + Math.min(ocrScores.receipt, ocrCap),
+    sign: uttScores.sign + Math.min(ocrScores.sign, ocrCap),
+    tech: uttScores.tech + Math.min(ocrScores.tech, ocrCap),
+  };
 
   if (/(?<![A-Za-z])AA(?![A-Za-z])|平摊|每人/.test(utt)) {
     scores.receipt += 4.0;
@@ -985,7 +1149,8 @@ export function buildPausedOverlay(baseResult, bargeInState, lang = 'zh') {
   const savedHeadline =
     (baseResult && baseResult.hud && baseResult.hud.lines && baseResult.hud.lines[0]) ||
     '镜译通 GlanceMate';
-  const count = bargeInState ? bargeInState.interruptedCount : 1;
+  const rawCount = bargeInState && typeof bargeInState === 'object' ? Number(bargeInState.interruptedCount) : 1;
+  const count = Number.isFinite(rawCount) && rawCount >= 1 ? Math.floor(rawCount) : 1;
 
   const rawLines =
     lang === 'en'
@@ -1017,14 +1182,28 @@ export function buildPausedOverlay(baseResult, bargeInState, lang = 'zh') {
 
 export function evaluateQuery(params = {}) {
   const t0 = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
-  const utterance = String(params.utterance || '');
-  const ocrText = String(params.ocrText || params.ocr_text || '');
-  const dietaryProfile = Array.isArray(params.dietaryProfile) ? params.dietaryProfile : [];
-  const splitCount = params.splitCount != null ? params.splitCount : null;
-  const lang = params.lang || detectLanguage(utterance, ocrText);
+  const safeParams = params && typeof params === 'object' ? params : {};
+  const utterance = String(safeParams.utterance || '').slice(0, 1000);
+  const ocrText = String(safeParams.ocrText || safeParams.ocr_text || '').slice(0, 4000);
+  const dietaryProfile = Array.isArray(safeParams.dietaryProfile) ? safeParams.dietaryProfile.slice(0, 20) : [];
+  const splitCount = safeParams.splitCount != null ? safeParams.splitCount : null;
+  const lang = safeParams.lang || detectLanguage(utterance, ocrText);
 
-  let bargeInState = params.bargeIn || createBargeInState();
-  let mode = params.mode || null;
+  let bargeInState =
+    safeParams.bargeIn && typeof safeParams.bargeIn === 'object'
+      ? {
+          ...createBargeInState(),
+          ...safeParams.bargeIn,
+          paused: Boolean(safeParams.bargeIn.paused),
+          interruptedCount:
+            Number.isFinite(Number(safeParams.bargeIn.interruptedCount)) &&
+            Number(safeParams.bargeIn.interruptedCount) >= 0
+              ? Math.floor(Number(safeParams.bargeIn.interruptedCount))
+              : 0,
+        }
+      : createBargeInState();
+  const requestedMode = typeof safeParams.mode === 'string' ? safeParams.mode.toLowerCase() : null;
+  let mode = MODE_DEFINITIONS.some((m) => m.id === requestedMode) ? requestedMode : null;
 
   const detectedIntent = classifyIntent(utterance, ocrText);
   if (detectedIntent === 'barge_in_pause') {

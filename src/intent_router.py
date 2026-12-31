@@ -6,6 +6,7 @@ across everyday travel, dining, navigation, hardware diagnostics, and Agora voic
 
 import re
 from typing import Dict, List, Optional, Tuple
+from .fx_and_allergen import normalize_ocr_text
 from .models import IntentType
 
 # Weighted keyword & phrase rules per intent (supports English + Chinese)
@@ -67,32 +68,44 @@ def detect_language(utterance: str, ocr_text: Optional[str] = None) -> str:
 
 def classify_intent(utterance: str, ocr_text: Optional[str] = None) -> Tuple[IntentType, float]:
     """Classify a bilingual voice utterance (+ optional OCR context) into one of 5 intents."""
-    text = f"{utterance} {ocr_text or ''}".strip()
+    norm_utt = normalize_ocr_text(utterance)
+    norm_ocr = normalize_ocr_text(ocr_text or "")
+    text = f"{norm_utt} {norm_ocr}".strip()
     if RESTRICTED_SIGN.search(text):
         for pattern, _ in _INTENT_PATTERNS[IntentType.AGORA_VOICE_SESSION]:
-            if re.search(pattern, utterance, re.I):
+            if re.search(pattern, norm_utt, re.I):
                 return IntentType.AGORA_VOICE_SESSION, 0.99
         return IntentType.SIGN_NAV_BRIEF, 0.99
-    utterance_lower = utterance.lower()
-    combined_lower = text.lower()
+    utterance_lower = norm_utt.lower()
+    ocr_lower = norm_ocr.lower()
 
-    scores: Dict[IntentType, float] = {intent: 0.0 for intent in IntentType}
+    utt_scores: Dict[IntentType, float] = {intent: 0.0 for intent in IntentType}
+    ocr_scores: Dict[IntentType, float] = {intent: 0.0 for intent in IntentType}
 
     for intent, patterns in _INTENT_PATTERNS.items():
         for pattern, weight in patterns:
-            # Give utterance matches 1.4x weight over OCR-only matches
             if re.search(pattern, utterance_lower, flags=re.IGNORECASE):
-                scores[intent] += weight * 1.4
-            elif re.search(pattern, combined_lower, flags=re.IGNORECASE):
-                scores[intent] += weight
+                utt_scores[intent] += weight * 1.4
+            elif ocr_lower and re.search(pattern, ocr_lower, flags=re.IGNORECASE):
+                ocr_scores[intent] += weight
+
+    # Cap OCR-only contribution per intent so adversarial multi-keyword text inside
+    # untrusted signage/menus cannot hijack an explicit voice intent.
+    has_strong_utt = max(utt_scores.values()) >= 2.8
+    ocr_cap = 2.2 if has_strong_utt else 6.0
+    scores: Dict[IntentType, float] = {
+        intent: utt_scores[intent] + min(ocr_scores[intent], ocr_cap)
+        for intent in IntentType
+    }
 
     # Disambiguation: if receipt/split words appear alongside currency, prefer receipt_split_audit
     if scores[IntentType.RECEIPT_SPLIT_AUDIT] >= 3.0 and scores[IntentType.MENU_TRANSLATE_PRICE] > 0:
-        scores[IntentType.RECEIPT_SPLIT_AUDIT] += 1.5
+        if utt_scores[IntentType.RECEIPT_SPLIT_AUDIT] > 0 or not has_strong_utt:
+            scores[IntentType.RECEIPT_SPLIT_AUDIT] += 1.5
 
     # "AA" / "平摊" / "每人" is a split-bill request. A price in the OCR
     # (¥, $, "多少钱") must not pull that utterance into menu translation.
-    if re.search(r"(?<![A-Za-z])AA(?![A-Za-z])|平摊|每人", utterance):
+    if re.search(r"(?<![A-Za-z])AA(?![A-Za-z])|平摊|每人", norm_utt):
         scores[IntentType.RECEIPT_SPLIT_AUDIT] += 4.0
 
     best_intent = max(scores, key=lambda k: scores[k])

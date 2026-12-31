@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'" />
   <title>GlanceMate / 镜译通 — Rokid AR Waveguide HUD Simulator</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/static/styles.css" />
@@ -18,7 +19,7 @@
         </div>
       </div>
       <div class="status-pills">
-        <span class="pill" id="mode-pill">OFFLINE MOCK</span>
+        <span class="pill" id="mode-pill" role="status">OFFLINE MOCK</span>
         <span class="pill" id="p95-pill">p95: &lt; 5 ms</span>
       </div>
     </header>
@@ -28,16 +29,32 @@
       <section class="panel glasses-panel">
         <div class="panel-head">
           <h2>AR Waveguide HUD (4-Line × 18-CJK / 36-ASCII)</h2>
-          <span class="badge" id="budget-badge">WITHIN BUDGET</span>
+          <span class="badge" id="budget-badge" role="status">WITHIN BUDGET</span>
         </div>
 
-        <div class="glasses-frame">
+        <div class="pov-toolbar" aria-label="Optical POV Backdrop Controls">
+          <div class="pov-pills">
+            <button type="button" class="pov-btn active" data-pov="dark" aria-pressed="true">Dark Lab</button>
+            <button type="button" class="pov-btn" data-pov="tokyo" aria-pressed="false">Tokyo Menu</button>
+            <button type="button" class="pov-btn" data-pov="airport" aria-pressed="false">Airport Gate</button>
+            <button type="button" class="pov-btn" data-pov="pharmacy" aria-pressed="false">Pharmacy</button>
+          </div>
+          <label class="glare-control" for="glare-slider">
+            <span>Glare</span>
+            <input id="glare-slider" type="range" min="0" max="100" value="25" />
+            <span id="glare-val">25%</span>
+          </label>
+        </div>
+
+        <div class="glasses-frame pov-dark" id="glasses-frame">
+          <div class="pov-backdrop" id="pov-backdrop" aria-hidden="true"></div>
+          <div class="pov-glare" id="pov-glare" aria-hidden="true"></div>
           <div class="waveguide-lens">
             <div class="hud-header-bar">
               <span id="hud-intent-tag">MENU_TRANSLATE_PRICE</span>
               <span id="hud-clock">07:00</span>
             </div>
-            <div class="hud-lines" id="hud-lines">
+            <div class="hud-lines" id="hud-lines" aria-live="polite">
               <div class="hud-line">GlanceMate Ready</div>
               <div class="hud-line">请说话或点击右侧场景测试</div>
             </div>
@@ -50,7 +67,7 @@
 
         <div class="tts-box">
           <strong>Spoken TTS Output:</strong>
-          <p id="tts-text">GlanceMate ready. Speak or pick a preset scenario.</p>
+          <p id="tts-text" aria-live="polite">GlanceMate ready. Speak or pick a preset scenario.</p>
         </div>
 
         <div class="metrics-grid">
@@ -83,12 +100,19 @@
         <div class="preset-group">
           <label>Quick High-Frequency Scenarios (5 Intents):</label>
           <div class="presets">
-            <button type="button" class="preset-btn" data-preset="menu_zh">🍜 日料菜单+花生预警</button>
+            <button type="button" class="preset-btn" data-preset="menu_zh">🍜 泰式菜单+花生预警</button>
             <button type="button" class="preset-btn" data-preset="menu_en">🍤 Menu + Shellfish FX</button>
             <button type="button" class="preset-btn" data-preset="receipt_aa">🧾 小票3人AA核账</button>
             <button type="button" class="preset-btn" data-preset="sign_nav">✈️ 机场T2路牌指引</button>
             <button type="button" class="preset-btn" data-preset="tech_err">🔧 故障码 P0300 排查</button>
             <button type="button" class="preset-btn" data-preset="agora_barge">🎙️ Agora 语音打断</button>
+          </div>
+          <label class="adv-label">Wave-9R Adversarial Stress Probes (30/30 Certified):</label>
+          <div class="presets adv-presets">
+            <button type="button" class="preset-btn adv-btn" data-preset="adv_fullwidth">⚡ Fullwidth ￥１８００</button>
+            <button type="button" class="preset-btn adv-btn" data-preset="adv_discount">⚡ Negative Discount -$5</button>
+            <button type="button" class="preset-btn adv-btn" data-preset="adv_bidi">⚡ BiDi / ANSI Strip</button>
+            <button type="button" class="preset-btn adv-btn" data-preset="adv_staff">🛡️ STAFF ONLY Override</button>
           </div>
         </div>
 

@@ -26,6 +26,8 @@ secrets.json
 
 # Build and OS
 dist/
+dist-static/
+archive/
 build/
 *.log
 .DS_Store

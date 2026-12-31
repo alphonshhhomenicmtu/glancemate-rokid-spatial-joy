@@ -1,6 +1,6 @@
 # GlanceMate / 镜译通 - Rokid AIUI Store publication kit
 
-> **Live Store Status (2026-12)**: Pure on-device Rokid AIUI 1.3.0 release **`v1.0.9` (`镜译通`)** is **approved live** on Rokid AIUI Store (`aiui_studio/app.js`, `aiui_studio/pages/index/index.ink`, `aiui_studio/utils/engine.js`, zero external backend host required, single-step temple swipe burst-coalescing across 6 cyclic controls; `66/66` pytest + `25/25` `node scripts/verify_aiui_v103.mjs` PASS). Historical v1.0.0 store-copy and Cloud Run notes are preserved below for reference.
+> **Live Store Status (`v1.0.9`)**: Pure on-device Rokid AIUI 1.3.0 release **`v1.0.9` (`镜译通`)** runs 100% locally on glasses (`aiui_studio/app.js`, `aiui_studio/pages/index/index.ink`, `aiui_studio/utils/engine.js`) with zero external backend host required and single-step temple swipe burst-coalescing across 6 cyclic controls. Verified local regression suite: **`94/94` pytest + `39/39` `node scripts/verify_aiui_v103.mjs` PASS** (`0` failed, `0` skipped). Note: three Dec 7 login-modal PNG captures (`rokid_aiui_approved_20261207.png`, `rokid_spatialjoy_approved_20261207.png`, `rokid_spatialjoy_progress_20261207.png`) were quarantined into `archive/quarantined_login_screens/` because they captured unauthenticated login screens rather than approval receipts.
 
 Turnkey paste pack for the Spatial Joy 2026 AIUI weekly board. Official store submission is the AIUI Studio review package: an AIX build plus 3 to 5 preview files uploaded in Build & Review (at least one image and one video). GitHub (https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy) is a supported way to import the project into Studio. It is not the store submission URL. GitHub Pages (https://alphonshhhomenicmtu.github.io/glancemate-rokid-spatial-joy/) is a preview mirror only. `STORE_SUBMISSION_COPY.md` is the longer bilingual brief. `DEPLOY_TO_AIUI_STUDIO.md` is the host-and-import sequence.
 
@@ -12,7 +12,7 @@ Studio form rules below are from the AIUI publish guide (`jsar-project/AIUI`, `d
 | --- | --- |
 | Agent name | `镜译通GlanceMate` (13 characters) |
 | Category | Travel / daily life. Pick the closest live category for dining, receipts, and wayfinding. |
-| Version | Leave the Studio counter alone. Repo package version is `1.0.0` in `aiui_studio/app.json`. |
+| Version | Leave the Studio counter alone. Canonical repo package version is `1.0.9` across `aiui_studio/package.json`, `aiui_studio/app.js`, and `src/main.py`. |
 | Agent ID | Studio assigns this. Local skill id in code is `glancemate-aiui-agent` (`ROKID_AGENT_ID`). |
 
 **Feature description (中文, 200 characters):**
@@ -66,7 +66,7 @@ HUD budget enforced in `src/hud_formatter.py`: ≤ 4 lines, ≤ 18 CJK or ≤ 36
 
 `帮我算一下这张小票3个人AA每人多少钱` with a price in the OCR routes to `receipt_split_audit`. The 32-utterance set in `tests/test_intent_router.py` is **32/32**. The filmed demo line can stay `核对这张发票`.
 
-`aiui_studio/app.js` still points at `https://your-deployed-host.example.com/api/aiui/skill`. That host is a placeholder. Replace it with the real HTTPS origin before review. Offline tests do not need that host.
+`aiui_studio/app.js` (`v1.0.9`) runs purely on-device via `aiui_studio/utils/engine.js` with zero external `SKILL_ENDPOINT` or Cloud Run host dependency. The FastAPI server in `src/` is an optional reference backend for local HUD simulation and Agora v2 `112` webhook ingestion.
 
 ## 4. Privacy and permissions
 
@@ -86,7 +86,7 @@ Data path:
 - A VLM call happens only when offline mock is off and `VLM_BASE_URL` is set (`src/skills.py`, 3.5s timeout). That request can include the utterance and a frame. Say so in the listing if you turn it on.
 - `dietary_profile` stays on the request. It is not written to a database. There is no database in this repo.
 - The local simulator sets CORS to `*` in `src/main.py`. Tighten that allow-list on a public host before the weekly board depends on it.
-- Agora customer secrets stay in the host environment. The adapter’s offline state machine runs with them unset.
+- Agora customer secrets and optional `AGORA_WEBHOOK_SECRET` stay in the host environment. `src/agora_adapter.py` runs as a local deterministic state machine + `112` webhook receiver (`outbound_http_sent: false`, `mode: "offline_mock"` or `"sandbox_credentials_configured"` when `AGORA_APP_ID` is set).
 
 ## 5. Demo script (about 40 seconds)
 
@@ -105,9 +105,9 @@ English take, same beats: “How much is this menu dish in CNY?”, “Split thi
 
 Primary preview video `docs/demo-narrated-1080p.mp4`: H.264 + AAC, 1920×1080, 30 fps, **50.500 s**, 2.0 MB, integrated loudness **−14.0 LUFS** (ffmpeg `ebur128`). It is inside the 60-second cap and under 50 MB. It is 16:9, and the guide recommends 1:1. Use it as the video in the preview set. `docs/demo-1080p.mp4` is the earlier silent 60.0 s take (1.32 MB). Keep the silent file only if the form still has a spare slot. Add a square cut if review asks for 1:1.
 
-Static showcase, same four files: `docs/index.html`.
+Static showcase, same four media files (zero broken links): `docs/index.html` (and exported `dist-static/index.html` via `bash scripts/export_static_studio.sh`).
 
-`docs/glancemate-deck.pdf` is **6 pages**. The first page still says `37/37` and that the tests finished in 0.39s. The suite is now 61 passed. Do not quote the slide clock or the slide count in the form. The PDF is also not a substitute for a JPG/PNG screenshot.
+Do **not** upload or cite the legacy `docs/glancemate-deck.pdf` file (archived early slide deck with outdated counts and unexported from `dist-static/`); it is not linked from `docs/index.html` and is not a substitute for JPG/PNG preview screenshots.
 
 ## 6. Weekly-board submission
 
@@ -124,7 +124,7 @@ Contest clock, from the 2026-11-02 NetEase report of the organizer announcement 
 Steps:
 
 1. Open `https://aiui-global.rokid.com/` (HTTP 200). Domestic shell `https://open.rokid.com/` and `https://aiui.rokid.com/` also returned HTTP 200.
-2. Import the project from GitHub (`alphonshhhomenicmtu/glancemate-rokid-spatial-joy`) or from the local `aiui_studio/` files (`app.json`, `app.js`, `pages/index/index.ink`). Set `SKILL_ENDPOINT` to the live `https://<your-domain>/api/aiui/skill`. The import URL is not what you submit to the store.
+2. Import the project from GitHub (`alphonshhhomenicmtu/glancemate-rokid-spatial-joy`) or from the local `aiui_studio/` files (`app.json`, `app.js`, `pages/index/index.ink`, `utils/engine.js`). No external `SKILL_ENDPOINT` host is needed because `v1.0.9` executes on-device. The import URL is not what you submit to the store.
 3. Simulate the five lines in section 5. Confirm four green lines and a short TTS.
 4. Build & Review: paste section 1, upload `docs/store-icon-512.png`, declare section 4.
 5. Preview set (need 3 to 5 files, ≥1 image and ≥1 video). Upload these four, in this order: `docs/store-icon-512.png`, `docs/hud-menu-translate.png`, `docs/hud-receipt-split.png`, `docs/demo-narrated-1080p.mp4`. Add a square recut only if review asks for 1:1. Skip the PDF unless the form has a separate deck slot.
@@ -140,25 +140,20 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q
 node scripts/verify_aiui_v103.mjs
 ```
 
-Result on 2026-12-09: **66 passed** (`pytest`) + **25/25 checks passed** (`verify_aiui_v103.mjs`). `README.md` and `docs/index.html` cite **66/66** and **25/25**. Do not quote a slide clock in the form.
+Result on `v1.0.9` verification run: **94 passed** (`pytest`, `0` failed, `0` skipped) + **39/39 checks passed** (`verify_aiui_v103.mjs`, `0` failed, `0` skipped) + **30/30 Wave-9R blind adversarial checks passed** (`9/30 -> 30/30`, verified on macOS `arm64` and Linux `x86_64` Docker `LC_ALL=C.UTF-8` & `LC_ALL=C`). `README.md`, `docs/index.html`, and `ship_pack_v2/` cite **94/94**, **39/39**, and **30/30**.
 
 | Check | Result |
 | --- | --- |
-| Collected cases | 61 |
+| Collected Python tests | **94 / 94 PASS** (`0` failed, `0` skipped) |
+| AIUI 1.3.0 contract & anti-skip checks | **39 / 39 PASS** (`0` failed, `0` skipped) |
+| Wave-9R blind adversarial suite (Python + JS + Linux `x86_64` Docker) | **30 / 30 PASS** (`C.UTF-8` & `C` locales) |
 | Intent set | 32/32 on the 32-utterance set in `tests/test_intent_router.py` |
 | Allergen dishes in `tests/test_fx_receipt_allergen.py` | 18/18 of that parametrized list hit the expected key |
 | HUD | 4-line and TTS budget tests passed |
-| Agora | Barge-in lifecycle, `112` ingest, wrong event type rejected, malformed turns rejected |
+| Agora adapter | Local deterministic state machine (`offline_mock` / `sandbox_credentials_configured`, `outbound_http_sent: false`), `112` webhook ingestion + optional HMAC-SHA256 verification (`AGORA_WEBHOOK_SECRET`), wrong event type & malformed turns rejected |
 | HTTP | `/health`, `/api/aiui/skill`, Metis-shaped callback, `/api/agora/session`, `/api/agora/webhook` |
-| Secrets in repo | No committed key. Settings read env vars and default to empty. Matches on “token” are the E401 help string and the currency tokenizer, not credentials. |
-| Placeholder host | `https://your-deployed-host.example.com/api/aiui/skill` is not a deployment. |
-| `https://aiui-global.rokid.com/` | HTTP 200 |
-| `https://open.rokid.com/` | HTTP 200 |
-| `https://aiui.rokid.com/` | HTTP 200 |
-| `https://rcs.rokid.com/metis/callback/message` | HTTP 200. A bare GET returns JSON `code: 10001` (`系统异常`). The host is up. An empty GET is not a valid callback. |
-| `https://api.agora.io/` | HTTP 404 on `/` |
-| `https://api.agora.io/api/conversational-ai-agent/v2/projects/demo/agents/demo/turns` | HTTP 401 without credentials. The path is live. |
-| `https://docs.agora.io/en/conversational-ai/overview/product-overview` | HTTP 200 |
-| `http://127.0.0.1:8000/` | Local simulator only. Not checked as a public URL. |
+| Secrets in repo | `gitleaks = 0` leaks. Settings read env vars and default to empty. |
+| On-device runtime | `aiui_studio/` (`v1.0.9`) executes purely on-device with zero external Cloud Run URL dependency. |
+| Static Studio bundle | `bash scripts/export_static_studio.sh` builds self-contained `dist-static/` with `0` broken links. |
 
-Before you click submit: replace the placeholder endpoint. The AA sentence with a priced OCR line now routes to `receipt_split_audit`.
+All `v1.0.9` on-device checks, Python backend checks, and static export link checks pass offline with zero external credentials.

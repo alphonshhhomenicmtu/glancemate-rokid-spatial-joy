@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build dist-static/ as a ModelScope Static Studio root for GlanceMate.
+# Build dist-static/ as a self-contained ModelScope Static Studio root for GlanceMate.
 # Copies the docs showcase. Does not change docs/index.html or call any network.
-# ms_deploy.json matches the static bundle in modelscope-ai-game-s3. No secrets.
+# Strictly zero external sibling paths and zero secrets.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,7 +18,7 @@ cp "$ROOT/docs/hud-receipt-split.png" "$OUT/hud-receipt-split.png"
 cp "$ROOT/docs/hud-allergen-alert.png" "$OUT/hud-allergen-alert.png"
 cp "$ROOT/docs/store-icon-512.png" "$OUT/store-icon-512.png"
 
-# The docs page links one level up to the store kit. That path is not in this bundle.
+# Ensure no relative parent-directory links remain in exported HTML
 python3 - "$OUT/index.html" << 'PY'
 import sys
 from pathlib import Path
@@ -27,13 +27,12 @@ text = path.read_text(encoding="utf-8")
 old = 'href="../ROKID_STORE_SUBMISSION_KIT.md"'
 new = 'href="https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy/blob/main/ROKID_STORE_SUBMISSION_KIT.md"'
 if old in text:
-    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    path.write_text(text.replace(old, new), encoding="utf-8")
 elif new not in text:
     raise SystemExit("store-kit link missing in exported index.html")
 PY
 
-# Same static shape as domestic/modelscope-ai-game-s3/dist-static/ms_deploy.json.
-# No port, no sdk_version, no environment_variables, no keys.
+# Self-contained ModelScope static deployment descriptor (no port, no env vars, no secrets)
 cat > "$OUT/ms_deploy.json" << 'EOF'
 {
   "$schema": "https://modelscope.cn/api/v1/studios/deploy_schema.json",
@@ -43,13 +42,17 @@ cat > "$OUT/ms_deploy.json" << 'EOF'
 }
 EOF
 
-python3 - "$OUT" "$ROOT/../modelscope-ai-game-s3/dist-static/ms_deploy.json" << 'PY'
-import json, sys
+# Self-contained schema & zero-broken-link verification across all exported HTML files
+python3 - "$OUT" << 'PY'
+import json
+import re
+import sys
 from pathlib import Path
+
 out = Path(sys.argv[1])
-reference = Path(sys.argv[2])
 need = [
     "index.html",
+    "demo-sandbox.html",
     "demo-narrated-1080p.mp4",
     "hud-menu-translate.png",
     "hud-receipt-split.png",
@@ -59,18 +62,28 @@ need = [
 ]
 missing = [name for name in need if not (out / name).is_file()]
 if missing:
-    raise SystemExit("missing: " + ", ".join(missing))
+    raise SystemExit("missing exported files: " + ", ".join(missing))
+
 cfg = json.loads((out / "ms_deploy.json").read_text(encoding="utf-8"))
-ref = json.loads(reference.read_text(encoding="utf-8"))
-if cfg != ref:
-    raise SystemExit("ms_deploy.json does not match the ModelScope static reference")
-if cfg.get("sdk_type") != "static" or "base_image" not in cfg or "port" in cfg:
+expected_keys = {"$schema", "sdk_type", "resource_configuration", "base_image"}
+if set(cfg.keys()) != expected_keys:
+    raise SystemExit(f"unexpected ms_deploy.json keys: {sorted(cfg.keys())}")
+if cfg.get("sdk_type") != "static" or "port" in cfg or "environment_variables" in cfg:
     raise SystemExit("static ms_deploy.json failed local schema shape check")
-html = (out / "index.html").read_text(encoding="utf-8")
-for ref_name in ("demo-narrated-1080p.mp4", "hud-menu-translate.png", "hud-receipt-split.png", "store-icon-512.png"):
-    if ref_name not in html:
-        raise SystemExit("index.html does not reference " + ref_name)
-if 'href="../ROKID_STORE_SUBMISSION_KIT.md"' in html:
-    raise SystemExit("exported index.html still points outside the static root")
-print("dist-static ready:", out)
+
+# Verify zero broken local links (href / src / poster) across every exported HTML page
+for html_name in ("index.html", "demo-sandbox.html"):
+    html = (out / html_name).read_text(encoding="utf-8")
+    if "glancemate-deck.pdf" in html:
+        raise SystemExit(f"{html_name} still references unexported glancemate-deck.pdf")
+    if 'href="../' in html or 'src="../' in html:
+        raise SystemExit(f"{html_name} contains parent-directory link outside dist-static/")
+    for match in re.finditer(r'(?:href|src|poster)="([^"]+)"', html):
+        target = match.group(1)
+        if target.startswith(("http://", "https://", "data:", "#", "mailto:")):
+            continue
+        if not (out / target).is_file():
+            raise SystemExit(f"broken local link in {html_name}: {target}")
+
+print("dist-static ready (0 broken links):", out)
 PY

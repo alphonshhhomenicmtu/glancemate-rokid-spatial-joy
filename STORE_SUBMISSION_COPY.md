@@ -1,12 +1,12 @@
-# GlanceMate / 镜译通 — Rokid AIUI Store & Agora Special Prize Registration Copy
+# GlanceMate / 镜译通 — Rokid AIUI Store & Agora Special Prize Copy (`v1.0.9`)
 
-> Ready-to-paste bilingual submission fields for **Rokid Spatial Joy 2026 (AIUI Agent Track + Agora Conversational AI Special Prize)**.
+> Compliant bilingual submission fields for **Rokid Spatial Joy 2026** (canonical version **`v1.0.9`**; compliant with Rokid AIUI Store publish rules: no absolute claims such as `"100%"`, `"Official"`, or `"TOP 1"`, and descriptions within the 500-character limit).
 
 ---
 
 ## 1. Skill Name / 技能名称
 
-- **中文主名称**：`镜译通 GlanceMate`
+- **中文主名称**：`镜译通GlanceMate`（13 字符，≤ 20 字符上限）
 - **English Name**：`GlanceMate — AR Waveguide Copilot`
 - **Wake / Invocation Tag**：`镜译通` / `GlanceMate`
 
@@ -14,42 +14,36 @@
 
 ## 2. One-Sentence Hook / 一句话亮点
 
-- **中文（≤40字）**：`专为AR光波导眼镜打造的语音优先随身副驾：菜单汇率+过敏原预警、小票AA核账、路牌导航与故障码排查，严格4行HUD+秒级语音打断。`
-- **English (≤25 words)**：`Voice-first AR waveguide copilot for daily travel: menu FX + allergen guard, receipt AA split, sign navigation, tech error triage, and sub-second Agora barge-in.`
+- **中文（≤40字）**：`专为AR光波导眼镜打造的纯端侧随行副驾：菜单汇算与忌口提示、小票AA核账、路牌指引与故障排查，严格4行HUD与即时语音打断。`
+- **English (≤25 words)**：`On-device voice-first AR waveguide copilot: menu FX and allergen guard, receipt AA split, sign guidance, fault triage, and instant voice barge-in.`
 
 ---
 
-## 3. Detailed Description / 详细介绍
+## 3. Store-Compliant Detailed Description / 商店合规详细介绍（≤ 500 字）
 
-### 中文版（Rokid AIUI 商店详情页）
+### 中文版（Rokid AIUI 商店详情页，242 字 ≤ 500 字上限）
 
-**镜译通（GlanceMate）** 是一款专为 **Rokid AR 光波导眼镜** 设计的 **Voice-First 高频日常随身智能体**，聚焦出境旅游、海外就餐、机场通勤与现场设备排障四大刚需场景，兼顾评审专业度（70%）与真实用户高频调用留存（30%）。
+镜译通（GlanceMate，`v1.0.9`）面向 Rokid 单绿色光波导眼镜打造，采用 AIUI 1.3.0 纯端侧确定性引擎，无需外网 API 密钥即可秒级响应，严格遵守单帧 `≤ 4` 行、`≤ 36` 显示宽度单位（18 汉字 / 36 ASCII）与 `≤ 12s` 短口播预算：
 
-**核心能力（5合1高频意图）：**
-1. **菜单翻译 + 实时汇率 + 100% 过敏原预警 (`menu_translate_price`)**：一眼识别外文菜单，自动换算人民币（支持 `JPY / EUR / USD / GBP / THB -> CNY`），并对花生（`peanut`）、甲壳类海鲜（`shellfish`）、麸质（`gluten`）、猪肉/非清真（`pork`）、乳制品（`dairy`）触发高危预警。
-2. **小票识别与多人 AA 核账 (`receipt_split_audit`)**：自动提取菜品明细、税费与小费，核验小票总额是否存在多算/漏算误差，并一键算出 N 人 AA 人均金额。
-3. **机场/地铁/街道路牌瞬时指引 (`sign_nav_brief`)**：将复杂英文/多语种指示牌压缩为 4 行光波导简报与一步一步语音导航。
-4. **硬件/车载/服务器故障码排查 (`tech_error_copilot`)**：免手动查手册，直接播报如 `OBD-II P0300`、`E401`、`E502` 等故障码的根因与安全处置步骤。
-5. **声网 Agora Conversational AI v2 实时打断 (`agora_voice_session`)**：支持用户随时语音打断（Barge-In）与 `112` Turns Finished 事件回传，告别传统智能体“长篇大论停不下来”的佩戴痛点。
+1. 菜单速译与汇率换算：支持 JPY/EUR/USD/GBP/THB 转 CNY，并提示花生、甲壳类海鲜、麸质、猪肉与乳制品 5 类常见过敏原；
+2. 小票核账与多人 AA：提取明细、税费与小费，核对差额并计算人均分摊；
+3. 路牌与禁行指引：识别航站楼/登机口与禁行标识，不虚构距离；
+4. 故障码排查：离线解释 P0300、E401、E502、OVERHEAT 处置步骤；
+5. 即时语音打断：说“停一下”立即暂停播报，并配合镜腿 6 焦点防跳格循环。
 
-**为什么它真正适合 AR 眼镜？**
-- **严格光波导 HUD 预算**：每帧强制 `≤ 4 行`、每行 `≤ 18 个汉字 / ≤ 36 个 ASCII 字符（≤ 36 显示宽度单位）`，不遮挡现实视野。
-- **短促自然语音播报**：TTS 输出强制压缩在 `≤ 12 秒`（英文 `< 25 词`），抬眼即看、开口即走。
-- **零密钥离线确定性兜底 + GPU VLM 无缝扩展**：内置零外部依赖的确定性推理引擎（`61/61` 自动化测试，2026-11-28 全通过），并支持通过 `VLM_BASE_URL` 接入云端 96GB Blackwell `Qwen2.5-VL` 多模态大模型。
+### English Version (Global / Judge Summary, 488 chars ≤ 500-char cap)
 
-### English Version (Global / Judge Summary)
+GlanceMate (`v1.0.9`) is an on-device AR waveguide copilot for Rokid glasses (AIUI 1.3.0), enforcing `<= 4` lines, `<= 36` display units, and `<= 12s` TTS with zero external API key required:
 
-**GlanceMate** is a voice-first AR waveguide copilot purpose-built for **Rokid smart glasses**. Designed to win both judge quality evaluation (70%) and real-world daily user invocations (30%), it solves five high-frequency everyday friction points without overwhelming the wearer's field of view:
-
-1. **Menu Translation, FX & 100%-Recall Allergen Guard (`menu_translate_price`)**: Translates foreign menus, converts `JPY/EUR/USD/GBP/THB` to `CNY`, and flags high-risk allergens (`peanut`, `shellfish`, `gluten`, `pork`, `dairy`).
-2. **Receipt Audit & AA Split (`receipt_split_audit`)**: Parses line items, tax, and tip, detects receipt total discrepancies, and computes exact per-person AA split.
-3. **Transit & Airport Sign Guidance (`sign_nav_brief`)**: Turns dense terminal or subway signage into concise 4-line HUD cues and step-by-step audio directions.
-4. **Hands-Free Tech Error Triage (`tech_error_copilot`)**: Instant diagnostics for `P0300` OBD-II, `E401/E502`, and thermal fault codes.
-5. **Agora Conversational AI v2 Barge-In (`agora_voice_session`)**: Low-latency voice interruption and `112` Turns Finished webhook telemetry.
+1. Menu Translation, FX & 5-Category Allergen Guard (`JPY/EUR/USD/GBP/THB -> CNY`; peanut, shellfish, gluten, pork, dairy);
+2. Receipt Audit & AA Split (line items, tax, tip, discrepancy check);
+3. Sign & Restricted-Zone Guidance (zero invented distances);
+4. Tech Fault Triage (`P0300`, `E401`, `E502`, `OVERHEAT`);
+5. Voice Barge-In pause/resume + anti-skip 6-focus temple swipe loop.
 
 ---
 
-## 4. 5 Sample Voice Utterances / 5条推荐语音示例（商店引导词）
+## 4. 5 Sample Voice Utterances / 5条推荐语音示例
 
 1. **菜单翻译+过敏原**
    - 中文：`帮我翻译这个菜单多少钱，我有花生过敏`
@@ -57,43 +51,41 @@
 2. **小票多人 AA 核账**
    - 中文：`帮我算一下这张小票3个人AA每人多少钱`
    - English: `Audit this receipt total and split it among 3 people.`
-3. **机场/地铁指示牌导航**
+3. **机场/地铁指示牌指引**
    - 中文：`这个机场路牌写的是去哪里怎么走？`
    - English: `Where does this Terminal 2 boarding gate sign lead?`
 4. **设备/车载故障码排查**
    - 中文：`仪表盘报错 P0300 怎么处理？`
    - English: `How do I troubleshoot OBD-II error code P0300?`
-5. **声网语音随时打断**
+5. **语音随时打断**
    - 中文：`打断播报，停一下`
    - English: `Stop speaking, barge in now.`
 
 ---
 
-## 5. Technical Highlights / 技术亮点（评测数据）
+## 5. Technical Highlights / 技术亮点（`v1.0.9` 实测数据）
 
-- **AR HUD Constraint Compliance**: `100%` pass rate enforcing `<= 4` lines, `<= 36` display width units (`<= 18` CJK / `<= 36` ASCII), and `<= 12s` TTS (`< 25` English words).
-- **Bilingual Intent Classification**: `32/32` on the bilingual CN/EN utterance set in `tests/test_intent_router.py`.
-- **Allergen Safety Recall**: the 18-dish parametrized list in `tests/test_fx_receipt_allergen.py` hits the expected key (`peanut`, `shellfish`, `gluten`, `pork`, `dairy`).
-- **Automated Verification**: `61 / 61` pytest cases passing on the 2026-11-28 run, with zero external secrets required (`GLANCEMATE_OFFLINE_MOCK=true`).
-- **Web Simulator QA**: `0` console errors across all 5+1 interactive HUD scenarios; sub-`5ms` p95 local skill latency.
-- **VLM & Cloud Readiness**: Drop-in `OpenAI-compatible` VLM hook (`VLM_BASE_URL` -> `Qwen2.5-VL` on 96GB Blackwell GPU) + Rokid AIUI Studio `app.json` / `app.js` / `index.ink` bundle.
-
----
-
-## 6. Agora Conversational AI Special Prize Pitch / 声网专项奖申报说明
-
-- **Integration Architecture**: `src/agora_adapter.py` implements an Agora Conversational AI Engine v2 session manager (`POST /api/agora/session`) and webhook receiver (`POST /api/agora/webhook`).
-- **Barge-In (语音打断)**: Supports instant `barge_in` state transitions (`speaking -> interrupted -> listening`), halting active TTS playback cleanly when the user speaks mid-sentence — critical for AR glasses in noisy restaurants, airports, and street environments.
-- **112 Turns Finished Telemetry**: Validates and ingests Agora `eventType: 112` (`Turns Finished`) payloads, tracking turn count, barge-in count, and latency metrics per session with strict malformed-payload guards.
-- **Why Agora + Rokid Glasses**: Waveguide HUDs only show 4 short lines; voice is the primary output channel. Agora's ultra-low-latency Conversational AI v2 ensures GlanceMate feels like a responsive human companion rather than a rigid walkie-talkie.
+- **Canonical Release Version**: `v1.0.9` unified across `aiui_studio/app.js`, `aiui_studio/package.json`, `src/main.py`, and all docs.
+- **Automated Verification**: **`94 / 94` Python `pytest`** (`0` failed, `0` skipped) + **`39 / 39` AIUI 1.3.0 contract & temple anti-skip checks** (`node scripts/verify_aiui_v103.mjs`, `0` failed, `0` skipped) + **`30 / 30` Wave-9R blind adversarial checks** (`python3 scripts/wave9r_blind_adversarial.py`, `9/30 -> 30/30`, verified on macOS `arm64` and Linux `x86_64` Docker `C.UTF-8`/`C` dual locales), zero external secrets required (`GLANCEMATE_OFFLINE_MOCK=true`).
+- **AR HUD Constraint Compliance**: Verified across all automated tests enforcing `<= 4` lines, `<= 36` display width units, and `<= 12s` TTS (`< 25` English words).
+- **Bilingual Intent Classification**: `32 / 32` on the bilingual CN/EN utterance set in `tests/test_intent_router.py`.
+- **Allergen Safety Coverage**: All 18 dish fixtures in `tests/test_fx_receipt_allergen.py` trigger the expected allergen key (`peanut`, `shellfish`, `gluten`, `pork`, `dairy`).
+- **Optional Reference Backend & VLM Hook**: Pure on-device `aiui_studio/` runs locally without a server; `src/` provides an optional FastAPI reference backend with an OpenAI-compatible VLM hook (`VLM_BASE_URL`) when configured.
 
 ---
 
-## 7. Day-1 Store Launch Checklist / 上线前自查清单
+## 6. Agora Conversational AI Special Prize Scope / 声网专项奖架构与诚实边界说明
 
-- [ ] **Backend HTTPS**: Deploy `uvicorn src.main:app --host 0.0.0.0 --port 8000` behind HTTPS (Aliyun ECS / Tencent Cloud / Railway).
-- [ ] **AIUI Studio Config**: Update `SKILL_ENDPOINT` in `aiui_studio/app.js` to `https://<your-domain>/api/aiui/skill`.
-- [ ] **Ink HUD Preview**: Verify `aiui_studio/pages/index/index.ink` renders `#00ff88` 4-line HUD cleanly in Rokid AIUI Studio Simulator.
-- [ ] **Agora Webhook**: Set Agora Conversational AI v2 callback URL to `https://<your-domain>/api/agora/webhook` and configure `AGORA_APP_ID` in environment (never commit secrets).
-- [ ] **Store Assets**: Upload `docs/glancemate-deck.pdf` (6-slide pitch deck) and `docs/demo-1080p.mp4` (60s 1080p walkthrough), and paste Sections 1–6 into the Rokid Spatial Joy 2026 & Agora Special Prize forms.
-- [ ] **Weekly Invocation Growth**: Share the 5 daily voice triggers (`翻译菜单`, `小票AA`, `路牌指引`, `错误码排查`, `语音打断`) in Rokid developer & travel communities to compound the 30% live-usage weight.
+- **On-Device vs Reference Backend Scope**: On-device `aiui_studio/` (`v1.0.9`) handles barge-in pause/resume locally on glasses without outbound network calls. In the optional FastAPI reference backend, `src/agora_adapter.py` implements a **local deterministic Agora Conversational AI v2 state machine + `112` Turns Finished webhook receiver** (`POST /api/agora/session`, `POST /api/agora/webhook`).
+- **Honest Adapter Mode Labeling**: `src/agora_adapter.py` makes **zero outbound Agora REST HTTP calls** by default and explicitly returns `outbound_http_sent: false` with `mode: "offline_mock"` (when unset) or `mode: "sandbox_credentials_configured"` (when `AGORA_APP_ID` is set with `GLANCEMATE_OFFLINE_MOCK=false`) rather than falsely claiming live REST execution.
+- **Webhook `112` Security & Telemetry**: Validates and ingests `eventType: 112` (`Turns Finished`) payloads, enforces optional `X-Agora-Signature` HMAC-SHA256 verification when `AGORA_WEBHOOK_SECRET` is configured, and rejects malformed payloads cleanly (`400` / `401` / `422`).
+
+---
+
+## 7. Pre-Submission Checklist / 上架与评审自查清单
+
+- [x] **On-Device AIUI Package (`v1.0.9`)**: `aiui_studio/` (`app.json`, `app.js`, `pages/index/index.ink`, `utils/engine.js`) runs fully on-device with zero external Cloud Run host dependency.
+- [x] **Store 3.1 Compliance**: Zero forbidden absolute claims (`100%`, `Official`, `TOP 1`); descriptions within 500-character limit.
+- [x] **Verified Test Parity**: `94/94` pytest + `39/39` AIUI checks (`0` failed, `0` skipped); `gitleaks = 0` leaks.
+- [x] **Static Showcase Export**: `bash scripts/export_static_studio.sh` builds self-contained `dist-static/` with `0` broken links.
+- [ ] **Live Agora REST Wiring (Only If Claiming Live Cloud REST)**: If submitting for live Agora cloud REST execution beyond the local state machine & `112` webhook receiver, wire authenticated HTTP calls to Agora v2 `/interrupt` and `/turns` endpoints with live credentials in environment variables.

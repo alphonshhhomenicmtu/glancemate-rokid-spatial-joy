@@ -2,7 +2,7 @@
 
 from enum import Enum
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class IntentType(str, Enum):
@@ -28,13 +28,26 @@ class AIUISkillRequest(BaseModel):
 
     utterance: str = Field(..., min_length=1, max_length=1000, description="User voice transcript")
     ocr_text: Optional[str] = Field(default=None, max_length=4000, description="Optional camera OCR text")
-    image_base64: Optional[str] = Field(default=None, description="Optional base64-encoded camera frame")
+    image_base64: Optional[str] = Field(default=None, max_length=2_000_000, description="Optional base64-encoded camera frame")
     session_id: str = Field(default="demo-session-01", min_length=1, max_length=128)
     account_id: str = Field(default="rokid-demo-user", min_length=1, max_length=128)
     lang: LanguageMode = Field(default=LanguageMode.AUTO)
     split_count: Optional[int] = Field(default=None, ge=1, le=50, description="Optional AA split headcount")
-    dietary_profile: List[str] = Field(default_factory=list, description="User allergen/dietary flags")
+    dietary_profile: List[str] = Field(default_factory=list, max_length=20, description="User allergen/dietary flags")
     force_intent: Optional[IntentType] = Field(default=None, description="Optional explicit intent override")
+
+    @field_validator("dietary_profile")
+    @classmethod
+    def _bound_dietary_items(cls, items: List[str]) -> List[str]:
+        return [str(x).strip()[:64] for x in items if str(x).strip()]
+
+    @field_validator("utterance")
+    @classmethod
+    def _reject_blank_utterance(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("utterance must not be empty or whitespace-only")
+        return cleaned
 
 
 class HUDMetrics(BaseModel):

@@ -3,9 +3,9 @@
   --panel: #0d1411;
   --border: #1b2e24;
   --emerald: #00ff88;
-  --emerald-dim: #19a968;
+  --emerald-dim: #3ad48a;
   --text: #e6f5ec;
-  --muted: #84a593;
+  --muted: #98bda8;
   --warn: #ffb020;
 }
 
@@ -122,21 +122,123 @@ body {
 }
 
 .glasses-frame {
+  position: relative;
+  overflow: hidden;
   background: linear-gradient(145deg, #06130d, #0b1f15);
   border: 2px solid #204431;
   border-radius: 18px;
   padding: 18px;
-  box-shadow: inset 0 0 36px rgba(0, 255, 136, 0.08);
+  box-shadow: inset 0 0 36px rgba(64, 255, 94, 0.1);
+}
+
+.pov-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.pov-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pov-btn {
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #0a120e;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pov-btn.active,
+.pov-btn[aria-pressed="true"] {
+  border-color: #40ff5e;
+  color: #40ff5e;
+  background: rgba(64, 255, 94, 0.12);
+}
+
+.glare-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.glare-control input[type="range"] {
+  width: 82px;
+  accent-color: #40ff5e;
+}
+
+.pov-backdrop,
+.pov-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 16px;
+}
+
+.glasses-frame.pov-tokyo .pov-backdrop {
+  background-image:
+    radial-gradient(circle at 20% 28%, rgba(255, 90, 60, 0.42), transparent 40%),
+    radial-gradient(circle at 82% 20%, rgba(255, 200, 90, 0.34), transparent 36%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 44px),
+    linear-gradient(180deg, #2d1b24 0%, #1d151b 55%, #110d10 100%);
+  opacity: 0.92;
+}
+
+.glasses-frame.pov-airport .pov-backdrop {
+  background-image:
+    linear-gradient(90deg, rgba(255, 210, 48, 0.22) 0 38%, rgba(16, 48, 92, 0.42) 38% 100%),
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0 2px, transparent 2px 26px),
+    linear-gradient(180deg, #1b2f48 0%, #101e30 60%, #09111b 100%);
+  opacity: 0.92;
+}
+
+.glasses-frame.pov-pharmacy .pov-backdrop {
+  background-image:
+    linear-gradient(135deg, rgba(225, 240, 245, 0.32), rgba(145, 190, 200, 0.22)),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.14) 0 1px, transparent 1px 18px),
+    linear-gradient(180deg, #4f6469 0%, #344448 60%, #1f2b2e 100%);
+  opacity: 0.9;
+}
+
+.pov-glare {
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.08) 38%, transparent 65%);
+  opacity: 0.25;
 }
 
 .waveguide-lens {
+  position: relative;
+  z-index: 2;
   font-family: "JetBrains Mono", "SF Mono", Menlo, monospace;
-  color: var(--emerald);
-  text-shadow: 0 0 8px rgba(0, 255, 136, 0.45);
+  color: #40ff5e;
+  text-shadow: 0 0 8px rgba(64, 255, 94, 0.58), 0 1px 2px rgba(0, 0, 0, 0.9);
+  background: rgba(0, 12, 4, 0.46);
+  border-radius: 12px;
+  padding: 12px;
   min-height: 195px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+}
+
+.adv-label {
+  display: block;
+  margin-top: 10px;
+  color: var(--warn);
+  font-size: 0.78rem;
+}
+
+.adv-btn {
+  border-color: rgba(255, 176, 32, 0.4);
+  color: #ffe2ad;
 }
 
 .hud-header-bar,
@@ -167,6 +269,8 @@ body {
   font-size: 1.08rem;
   letter-spacing: 0.02em;
   line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .tts-box {
@@ -242,6 +346,15 @@ body {
   border-color: var(--emerald);
 }
 
+.preset-btn:focus-visible,
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.skill-form input:focus-visible,
+.skill-form textarea:focus-visible {
+  outline: 2px solid var(--emerald);
+  outline-offset: 2px;
+}
+
 .skill-form input,
 .skill-form textarea {
   width: 100%;
@@ -309,4 +422,29 @@ body {
   max-height: 145px;
   overflow: auto;
   white-space: pre-wrap;
+}
+
+@media (max-width: 520px) {
+  body {
+    padding: 12px;
+  }
+
+  .topbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .metrics-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .presets,
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .hud-line {
+    font-size: 0.94rem;
+  }
 }

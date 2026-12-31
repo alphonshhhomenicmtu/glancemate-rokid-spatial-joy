@@ -1,13 +1,15 @@
 """FastAPI application for GlanceMate / 镜译通 (Rokid Spatial Joy 2026 AIUI Skill)."""
 
+import json
 import uuid
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
 
-from .agora_adapter import agora_manager
+from .agora_adapter import agora_manager, verify_agora_webhook_signature
 from .config import get_settings
 from .models import (
     AIUISkillRequest,
@@ -19,11 +21,12 @@ from .models import (
 from .skills import execute_skill
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+MAX_WEBHOOK_BYTES = 262_144  # 256 KiB ceiling against oversized webhook DoS
 
 app = FastAPI(
     title="GlanceMate / 镜译通 — Rokid AIUI Skill",
     description="High-Frequency Voice-First AR Glasses Travel, Menu, Receipt & Tech-Sign Copilot",
-    version="1.0.0",
+    version="1.0.9",
 )
 
 app.add_middleware(
@@ -32,6 +35,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def _security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    return response
 
 
 @app.get("/health")
@@ -95,8 +107,21 @@ async def agora_session(req: AgoraSessionRequest) -> dict:
 
 
 @app.post("/api/agora/webhook")
-async def agora_webhook(event: AgoraWebhook112Event) -> dict:
-    """Ingest Agora Conversational AI `112` Turns Finished webhook event."""
+async def agora_webhook(request: Request) -> dict:
+    """Ingest Agora Conversational AI `112` Turns Finished webhook event (optional HMAC-SHA256)."""
+    raw_body = await request.body()
+    if len(raw_body) > MAX_WEBHOOK_BYTES:
+        raise HTTPException(status_code=413, detail="Webhook payload exceeds 256 KiB limit")
+    cfg = get_settings()
+    if cfg.agora_webhook_secret:
+        sig = request.headers.get("x-agora-signature", "")
+        if not verify_agora_webhook_signature(raw_body, sig, cfg.agora_webhook_secret):
+            raise HTTPException(status_code=401, detail="Invalid or missing X-Agora-Signature")
+    try:
+        payload_dict = json.loads(raw_body.decode("utf-8"))
+        event = AgoraWebhook112Event.model_validate(payload_dict)
+    except (UnicodeDecodeError, json.JSONDecodeError, ValidationError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
         result = agora_manager.ingest_webhook_112(event)
         return {"code": 1, "message": "success", "data": result}
