@@ -1,5 +1,6 @@
 """Deterministic FX conversion, receipt AA split audit, and 100%-recall allergen guard."""
 
+import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -219,6 +220,8 @@ def _currency_for_yuan_symbol(text: str, symbol_index: int, amount: float) -> st
 
 def convert_to_cny(amount: float, currency: str) -> float:
     """Convert foreign currency amount to CNY rounded to 2 decimals."""
+    if isinstance(amount, bool) or not isinstance(amount, (int, float)) or not math.isfinite(amount):
+        return 0.0
     rate = FX_TO_CNY.get(currency.upper(), 1.0)
     return round(amount * rate, 2)
 
@@ -344,16 +347,16 @@ def audit_receipt(text: str, split_count: Optional[int] = None) -> Dict[str, Any
         val = _parse_localized_number(m_num.group(3))
         lower_line = line.lower()
 
-        if re.search(r"\btotal\b|合计|总计|实付", lower_line):
-            explicit_total = val
+        if re.search(r"\bsub[\s-]*total\b|小计", lower_line):
+            continue
         elif re.search(r"\btax\b|\bvat\b|消费税|税费", lower_line):
             tax += val
         elif re.search(r"\btip\b|\bgratuity\b|\bservice\b|小费|服务费", lower_line):
             tip += val
-        elif re.search(r"\bsubtotal\b|小计", lower_line):
-            continue
+        elif re.search(r"\btotal\b|合计|总计|实付", lower_line) and not discount_re.search(line):
+            explicit_total = val
         else:
-            signed_val = -abs(val) if (is_negative or (discount_re.search(line) and "-" in line)) else val
+            signed_val = -abs(val) if (is_negative or discount_re.search(line)) else val
             label = re.sub(
                 rf"(?:-\s*)?(?:JPY|EUR|USD|GBP|THB|CNY|RMB|US\$|€|\$|£|฿|¥|￥)?\s*(?:-\s*)?{_NUM_PATTERN}{unit_tail}\s*$",
                 "",

@@ -106,6 +106,10 @@ async def agora_session(req: AgoraSessionRequest) -> dict:
     return {"code": 1, "message": "success", "data": agora_manager.handle_action(req)}
 
 
+def _reject_non_finite_constant(token: str) -> None:
+    raise ValueError(f"Non-finite JSON constant rejected: {token!r}")
+
+
 @app.post("/api/agora/webhook")
 async def agora_webhook(request: Request) -> dict:
     """Ingest Agora Conversational AI `112` Turns Finished webhook event (optional HMAC-SHA256)."""
@@ -114,13 +118,18 @@ async def agora_webhook(request: Request) -> dict:
         raise HTTPException(status_code=413, detail="Webhook payload exceeds 256 KiB limit")
     cfg = get_settings()
     if cfg.agora_webhook_secret:
-        sig = request.headers.get("x-agora-signature", "")
-        if not verify_agora_webhook_signature(raw_body, sig, cfg.agora_webhook_secret):
+        sigs = request.headers.getlist("x-agora-signature")
+        if len(sigs) != 1 or not verify_agora_webhook_signature(
+            raw_body, sigs[0], cfg.agora_webhook_secret
+        ):
             raise HTTPException(status_code=401, detail="Invalid or missing X-Agora-Signature")
     try:
-        payload_dict = json.loads(raw_body.decode("utf-8"))
+        payload_dict = json.loads(
+            raw_body.decode("utf-8"),
+            parse_constant=_reject_non_finite_constant,
+        )
         event = AgoraWebhook112Event.model_validate(payload_dict)
-    except (UnicodeDecodeError, json.JSONDecodeError, ValidationError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, ValidationError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
         result = agora_manager.ingest_webhook_112(event)

@@ -704,16 +704,16 @@ export function auditReceipt(text, explicitSplitCount = null) {
     const val = parseLocalizedNumber(mNum[3]);
     const lowerLine = line.toLowerCase();
 
-    if (/\btotal\b|合计|总计|实付/.test(lowerLine)) {
-      explicitTotal = val;
+    if (/\bsub[\s-]*total\b|小计/.test(lowerLine)) {
+      continue;
     } else if (/\btax\b|\bvat\b|消费税|税费/.test(lowerLine)) {
       tax += val;
     } else if (/\btip\b|\bgratuity\b|\bservice\b|小费|服务费/.test(lowerLine)) {
       tip += val;
-    } else if (/\bsubtotal\b|小计/.test(lowerLine)) {
-      continue;
+    } else if (/\btotal\b|合计|总计|实付/.test(lowerLine) && !discountRe.test(line)) {
+      explicitTotal = val;
     } else {
-      const signedVal = isNegative || (discountRe.test(line) && line.includes('-')) ? -Math.abs(val) : val;
+      const signedVal = isNegative || discountRe.test(line) ? -Math.abs(val) : val;
       const label = line
         .replace(stripLabelRe, '')
         .replace(/^[\s:-]+|[\s:-]+$/g, '');
@@ -813,7 +813,8 @@ export function diagnoseTechError(utterance = '', ocrText = '', lang = 'zh') {
 
   let hitCode = null;
   for (const code of Object.keys(TECH_ERROR_DB)) {
-    if (upper.includes(code)) {
+    const codeRe = new RegExp(`(?:^|[^A-Z0-9])${escapeRegExp(code)}(?:$|[^A-Z0-9])`);
+    if (codeRe.test(upper)) {
       hitCode = code;
       break;
     }

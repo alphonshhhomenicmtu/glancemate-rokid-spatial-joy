@@ -281,7 +281,7 @@ def _handle_tech_error_copilot(req: AIUISkillRequest, lang: str) -> Tuple[HUDFra
     combined = raw_combined.upper()
     hit_code = None
     for code in _TECH_ERROR_DB:
-        if code in combined:
+        if re.search(rf"(?<![A-Z0-9]){re.escape(code)}(?![A-Z0-9])", combined):
             hit_code = code
             break
     if hit_code is None and re.search(r"过热|温度过高|高温|thermal", raw_combined, re.IGNORECASE):

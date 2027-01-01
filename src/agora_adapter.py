@@ -177,7 +177,7 @@ class AgoraSessionManager:
         for t in turns:
             if not isinstance(t, dict):
                 continue
-            is_int = bool(t.get("interrupted", False))
+            is_int = t.get("interrupted") is True
             if is_int:
                 interrupted_in_batch += 1
             self._append_turn(state, t)
