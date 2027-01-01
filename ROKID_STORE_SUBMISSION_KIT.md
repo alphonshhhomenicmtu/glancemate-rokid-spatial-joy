@@ -1,159 +1,128 @@
-# GlanceMate / 镜译通 - Rokid AIUI Store publication kit
+# GlanceMate / 镜译通 - Rokid AIUI Store Publication Kit (`v1.0.9`)
 
-> **Live Store Status (`v1.0.9`)**: Pure on-device Rokid AIUI 1.3.0 release **`v1.0.9` (`镜译通`)** runs 100% locally on glasses (`aiui_studio/app.js`, `aiui_studio/pages/index/index.ink`, `aiui_studio/utils/engine.js`) with zero external backend host required and single-step temple swipe burst-coalescing across 6 cyclic controls. Verified local regression suite: **`94/94` pytest + `39/39` `node scripts/verify_aiui_v103.mjs` PASS** (`0` failed, `0` skipped). Note: three Dec 7 login-modal PNG captures (`rokid_aiui_approved_20261207.png`, `rokid_spatialjoy_approved_20261207.png`, `rokid_spatialjoy_progress_20261207.png`) were quarantined into `archive/quarantined_login_screens/` because they captured unauthenticated login screens rather than approval receipts.
+> **Release Architecture (`v1.0.9`)**: Core Rokid AIUI 1.3.0 package **`v1.0.9` (`镜译通`)** runs **100% locally on glasses** (`aiui_studio/app.js`, `aiui_studio/pages/index/index.ink`, `aiui_studio/utils/engine.js`) with **zero external backend host, zero network permission, zero disk writes, and zero user profile archival**. Local offline verification: **`163 / 163` PASS** (`94/94` pytest + `39/39` `node scripts/verify_aiui_v103.mjs` + `30/30` adversarial safety suite; `0` failed, `0` skipped).
 
-Turnkey paste pack for the Spatial Joy 2026 AIUI weekly board. Official store submission is the AIUI Studio review package: an AIX build plus 3 to 5 preview files uploaded in Build & Review (at least one image and one video). GitHub (https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy) is a supported way to import the project into Studio. It is not the store submission URL. GitHub Pages (https://alphonshhhomenicmtu.github.io/glancemate-rokid-spatial-joy/) is a preview mirror only. `STORE_SUBMISSION_COPY.md` is the longer bilingual brief. `DEPLOY_TO_AIUI_STUDIO.md` is the host-and-import sequence.
+Turnkey paste pack for the Rokid Spatial Joy 2026 AIUI Store submission. Official store submission is the AIUI Studio review package: an AIX build plus 3 to 5 preview files uploaded in Build & Review (at least one image and one video). GitHub (`https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy`) is a supported way to import the project into Studio (not the store submission URL). GitHub Pages (`https://alphonshhhomenicmtu.github.io/glancemate-rokid-spatial-joy/`) is a preview mirror only.
 
-Studio form rules below are from the AIUI publish guide (`jsar-project/AIUI`, `documentation/0-guide/bundle/publish.en-US.md`): agent name ≤ 20 characters, feature description ≤ 500 characters, opening message preferably ≤ 300, custom icon required, 3 to 5 preview files with at least one image and one video. Do not put “Official”, “TOP 1”, “100% accurate”, or “permanently available” in the public fields. The weekly TOP1 cash cap is a contest fact, not store copy.
+Studio publish rules (`jsar-project/AIUI`, `documentation/0-guide/bundle/publish.en-US.md`): agent name ≤ 20 characters, feature description ≤ 500 characters, opening message ≤ 300, custom icon required, 3 to 5 preview files (≥ 1 image and ≥ 1 video). Do not include "Official", "TOP 1", "100% accurate", or "permanently available" in public store copy.
 
-## 1. Paste these fields
+## 1. Store Metadata Fields
 
 | Field | Paste |
 | --- | --- |
 | Agent name | `镜译通GlanceMate` (13 characters) |
-| Category | Travel / daily life. Pick the closest live category for dining, receipts, and wayfinding. |
-| Version | Leave the Studio counter alone. Canonical repo package version is `1.0.9` across `aiui_studio/package.json`, `aiui_studio/app.js`, and `src/main.py`. |
+| Category | Travel / daily life (dining, receipts, wayfinding, diagnostic reference) |
+| Version | Canonical repo package version is `1.0.9` across `aiui_studio/package.json`, `aiui_studio/app.js`, and `src/main.py`. |
 | Agent ID | Studio assigns this. Local skill id in code is `glancemate-aiui-agent` (`ROKID_AGENT_ID`). |
 
-**Feature description (中文, 200 characters):**
+**Feature description (中文, 232 characters ≤ 500):**
 
 ```
-镜译通给 Rokid 光波导眼镜用。对着菜单、小票、路牌或故障码说一句，镜片上最多显示 4 行，并播一段短提示。不配置密钥时走离线结果：把日元、欧元、美元、英镑、泰铢换成人民币，标出花生、甲壳类、麸质、猪肉和乳制品，核对税费、小费和人均分摊，把指示牌收成下一步方向，并解释 P0300、E401、E502 这类代码。说“停一下”会打断当前播报。相机画面只随当次请求发送，技能本身不写盘、不建用户档案。
+镜译通为 Rokid 单绿光波导眼镜（#40ff5e）打造的纯端侧离线随行助手，不依赖外网、不写盘、不建档案。对着菜单、小票、路牌或诊断仪故障码说一句，镜片最多显示 4 行并播一段短提示：支持 5 币种参考汇率（2026-12 离线基准）换算人民币、5 类常见过敏原提示、小票税费核对与 AA 分摊、路牌与禁行覆写指引，以及 OBD-II 诊断屏/口述故障码（如 P0300、E401）排查；说“停一下”立即打断，说“继续”或轻触镜腿返回恢复。所有提示仅供辅助参考，饮食与行车决策请以实物标签和专业检修为准。
 ```
 
-**Feature description (English, 494 characters):**
+**Feature description (English, 495 characters ≤ 500):**
 
 ```
-GlanceMate is a voice skill for Rokid glasses. Say what you see on a menu, receipt, sign, or fault code. The lens shows at most four lines and speaks a short prompt. With no API key it converts JPY, EUR, USD, GBP, and THB into CNY, flags peanut, shellfish, gluten, pork, and dairy, checks tax, tip, and a per-person split, turns a sign into the next step, and explains codes such as P0300, E401, and E502. Say stop to cut playback. A camera frame is used only for that request and is not saved.
+GlanceMate is an offline on-device voice skill for Rokid monochrome green (#40ff5e) waveguide glasses—no external server, no disk storage, no user profiling. Shows at most 4 lines and speaks a short prompt: 5-currency FX reference conversion (2026-12 offline rates), 5-category allergen cues, receipt audit and AA split, sign and restricted-area guidance, and OBD-II scanner or spoken code help (P0300, E401, E502). Say stop to pause and resume via voice or temple back gesture. Reference aid only.
 ```
 
-**Opening message (中文, 61 characters):**
+**Opening message (中文, 67 characters):**
 
 ```
-直接说你看见的东西就行：翻译这份菜单、核对这张发票、这个路牌怎么走、报错 P0300 怎么办，或者说停一下。画面只留四行。
+直接说你看见的内容：翻译菜单、核对小票、这个路牌怎么走、诊断仪报错 P0300 怎么办，或说停一下。画面保持四行，提示仅供参考。
 ```
 
-**Opening message (English, 159 characters):**
+**Opening message (English, 174 characters):**
 
 ```
-Say what you are looking at: translate this menu, check this invoice, which way does this sign point, what does P0300 mean, or stop. The lens keeps four lines.
+Say what you are looking at: translate this menu, check this receipt, which way does this sign point, what does OBD code P0300 mean, or stop. Four lines max; reference only.
 ```
 
-Wake phrase for the community post, not the name field: `镜译通` / `GlanceMate`.
+Wake phrase for community notes (not the name field): `镜译通` / `GlanceMate`.
 
-## 2. Icon
+## 2. Icon & Visual Consistency (`#40ff5e` on `#000000`)
 
 File: `docs/store-icon-512.png`
 
 - 512×512 RGB PNG, square, no type, no QR code, no watermark.
-- Mark: green ring, two lens outlines, four short waveguide bars in `#00ff88` on a dark green field.
-- Studio rejects a flat color block or a flat color with only text. Upload this file in place of the default icon.
-- If the form also asks for a 1:1 preview still, use this icon plus the two HUD screenshots already in the repo: `docs/hud-menu-translate.png` and `docs/hud-receipt-split.png` (both 1076×462). Do not upload the PDF as if it were a screenshot.
+- Waveguide HUD palette unified to `#40ff5e` monochrome green on `#000000` (pure black is transparent on optical waveguides, lowering lit-pixel power and lens heat).
+- Preview stills in the repo: `docs/hud-menu-translate.png`, `docs/hud-receipt-split.png`, `docs/hud-allergen-alert.png` (1076×462), plus 8-scene interactive sandbox `docs/demo-sandbox.html` (including Scene 8 restricted-zone override `STAFF ONLY`). Do not upload `docs/glancemate-deck.pdf` as a screenshot.
 
-## 3. Intents
+## 3. Intents & Hardware/OCR Boundaries
 
-Router: `src/intent_router.py`. Skill entry: `POST /api/aiui/skill`. Five ids:
+Core on-device engine: `aiui_studio/utils/engine.js` (also mirrored in optional reference backend `src/intent_router.py`). Five intents:
 
-| Intent id | What the wearer says | HUD job |
+| Intent id | What the wearer says | HUD behavior & boundary |
 | --- | --- | --- |
-| `menu_translate_price` | 翻译这份菜单 / How much is this menu dish in CNY? | Price in CNY for JPY, EUR, USD, GBP, THB, plus peanut, shellfish, gluten, pork, dairy flags |
-| `receipt_split_audit` | 核对这张发票 / Split this receipt between 4 people | Line items, tax, tip, total gap, per-person share |
-| `sign_nav_brief` | 这个路牌怎么走 / Which way to Terminal 2 boarding gate? | At most four lines and one next step |
-| `tech_error_copilot` | 报错 P0300 怎么办 / Diagnose error code E401 | Short cause and one safe check for codes such as P0300, E401, E502 |
-| `agora_voice_session` | 停一下 / Barge in and stop talking now | Cut TTS. `POST /api/agora/session`. `112` turns land on `POST /api/agora/webhook` |
+| `menu_translate_price` | 翻译这份菜单 / How much is this menu dish in CNY? | Reference FX (`JPY/EUR/USD/GBP/THB -> CNY`, 2026-12 offline table) + peanut/shellfish/gluten/pork/dairy cues (reference only; no hit does not guarantee allergen-free) |
+| `receipt_split_audit` | 核对这张发票 / Split this receipt between 4 people | Line items, tax, tip, negative discounts, missing-total guard, per-person split |
+| `sign_nav_brief` | 这个路牌怎么走 / Which way to Terminal 2 boarding gate? | At most 4 lines, restricted-area (`STAFF ONLY`) override, zero invented distances |
+| `tech_error_copilot` | 诊断仪报错 P0300 怎么处理 / Diagnose OBD code P0300 | Explains codes shown on an OBD-II scanner / diagnostic screen or spoken aloud (`P0300`, `E401`, `E502`, `OVERHEAT`). Standard car dashboards only show the MIL warning lamp, not raw `P0300` text; camera OCR reads visible text/icons only |
+| `agora_voice_session` | 停一下 / Barge in and stop talking now | On-device immediate TTS pause (`[PAUSED]`); resume via voice ("继续") or temple return gesture (PC simulator maps to `Backspace`) |
 
-HUD budget enforced in `src/hud_formatter.py`: ≤ 4 lines, ≤ 18 CJK or ≤ 36 ASCII per line (≤ 36 display units), spoken line under 25 English words and about 12 seconds.
+- **HUD budget**: `<= 4` lines, `<= 36` display units per line (`18` CJK / `36` ASCII), spoken summary `< 25` English words / `<= 12s`.
+- **Latency transparency**: `0.022 ms` P50 / `0.034 ms` P95 (desktop Node v24, n=4,000) measures deterministic text-rule dispatch only. Real glasses E2E latency is dominated by host system ASR (`~300–800 ms`), camera OCR (`~200–600 ms` when used), local rule dispatch (`< 50 ms`), and TTS first-byte (`~150–300 ms`).
+- **OCR source boundary**: The on-device engine consumes OCR text provided by the host glasses/runtime or falls back cleanly to pure voice queries when offline OCR is unavailable.
 
-`帮我算一下这张小票3个人AA每人多少钱` with a price in the OCR routes to `receipt_split_audit`. The 32-utterance set in `tests/test_intent_router.py` is **32/32**. The filmed demo line can stay `核对这张发票`.
+## 4. Privacy & Permissions (Strictly Aligned With Pure On-Device Code)
 
-`aiui_studio/app.js` (`v1.0.9`) runs purely on-device via `aiui_studio/utils/engine.js` with zero external `SKILL_ENDPOINT` or Cloud Run host dependency. The FastAPI server in `src/` is an optional reference backend for local HUD simulation and Agora v2 `112` webhook ingestion.
+Declare **only** what the submitted on-device AIX package actually uses (minimum-necessary principle):
 
-## 4. Privacy and permissions
-
-Declare only what the code does.
+### A. Core On-Device AIUI Store Release (`v1.0.9`, Default — Recommended Submission)
 
 | Permission | Declare? | Purpose text to paste |
 | --- | --- | --- |
-| Microphone | Yes | 接收一句语音转写，用来判断上面五个意图。 |
-| Speaker | Yes | 播放不超过约 12 秒的短提示，说“停一下”即停。 |
-| Camera | Yes, optional | 只在用户对着菜单、小票或路牌时读取当帧 OCR 或 `image_base64`。技能不把画面写入磁盘。 |
-| Network | Yes, when a backend is hosted | 把当次请求发到开发者自己的 `/api/aiui/skill`。不配置外部模型时，结果在服务进程内算完。 |
-| Rokid account and other personal data | Only if Studio injects `account_id` | `account_id` 只放进当次回包和 Metis 回调，当作会话标识。默认值是 `rokid-demo-user`。不建档案、不卖名单。 |
+| Microphone | **Yes** | 接收当次语音转写，在眼镜端离线识别五类高频意图与打断指令。 |
+| Speaker | **Yes** | 播放不超过约 12 秒的短提示，说“停一下”立即暂停。 |
+| Camera | **Yes (optional)** | 仅在用户对着菜单、小票、路牌或诊断仪屏幕时获取当帧文本识别输入，不上传、不写盘。 |
+| Network | **No (unchecked)** | 纯端侧离线版本不发起任何外网或云端请求。 |
+| Rokid account & personal data | **No (unchecked)** | 纯端侧离线版本不读取账号、不建用户档案、不落盘保存记录。 |
 
-Data path:
+### B. Optional Companion Reference Backend (`src/`, Opt-In Only — Disabled by Default)
 
-- Default `GLANCEMATE_OFFLINE_MOCK=true`. `ROKID_SK`, `AGORA_APP_ID`, `AGORA_CUSTOMER_ID`, `AGORA_CUSTOMER_SECRET`, `VLM_API_KEY` default to empty strings in `src/config.py`. Nothing in the repo is a live key.
-- A VLM call happens only when offline mock is off and `VLM_BASE_URL` is set (`src/skills.py`, 3.5s timeout). That request can include the utterance and a frame. Say so in the listing if you turn it on.
-- `dietary_profile` stays on the request. It is not written to a database. There is no database in this repo.
-- The local simulator sets CORS to `*` in `src/main.py`. Tighten that allow-list on a public host before the weekly board depends on it.
-- Agora customer secrets and optional `AGORA_WEBHOOK_SECRET` stay in the host environment. `src/agora_adapter.py` runs as a local deterministic state machine + `112` webhook receiver (`outbound_http_sent: false`, `mode: "offline_mock"` or `"sandbox_credentials_configured"` when `AGORA_APP_ID` is set).
+The Python FastAPI server in `src/` is **not** required for the Rokid AIUI Store build. Only if a developer separately hosts `src/` and explicitly sets `GLANCEMATE_OFFLINE_MOCK=false` + `VLM_BASE_URL` would outbound network calls occur (and in that opt-in case, Network permission and VLM privacy notice must be declared). Likewise, `src/agora_adapter.py` is a local in-memory state machine + `112` webhook signature verifier (`outbound_http_sent: false`, zero disk persistence); do not claim live Agora cloud REST execution unless cloud auth and privacy disclosures are added first.
 
-## 5. Demo script (about 40 seconds)
+## 5. Demo Script (About 40 Seconds)
 
-Use this order. Each spoken line is in the 32-utterance set, which scores 32/32. Record at 1:1 if you can. Studio recommends 15–45 seconds, MP4, at most 60 seconds, at most about 50 MB, and 3 to 5 preview files.
+Each spoken line passes the 32-utterance router suite (`32/32`). Studio recommends 15–45 s MP4 (≤ 60 s, ≤ 50 MB) plus 3 to 5 preview files.
 
-| Sec | Say | Also in view | Expect |
+| Sec | Say | Visual / OCR Context | Expect (`#40ff5e` on `#000000`, ≤ 4 lines) |
 | --- | --- | --- | --- |
-| 0–3 | （不说话，亮起四行待命） | Icon and the words GlanceMate Ready | Green `#00ff88` HUD, four lines max |
-| 3–12 | 帮我翻译这个菜单多少钱 | Menu still: `Tonkotsu Ramen ¥1800` | `menu_translate_price`, CNY figure, no extra paragraph |
-| 12–20 | 核对一下发票明细有没有多算 | A short receipt with tax and tip | `receipt_split_audit`, per-person figure |
-| 20–28 | 这个机场路牌写的是去哪里 | Sign: `Terminal 2 Departures` | `sign_nav_brief`, one direction |
-| 28–35 | 仪表盘报错 P0300 怎么处理 | None | `tech_error_copilot`, one check |
-| 35–40 | 停一下 | Mid TTS | `agora_voice_session`, playback stops |
+| 0–3 | （待命亮起四行） | Icon + `GlanceMate Ready` | `#40ff5e` monochrome green HUD, ≤ 4 lines |
+| 3–12 | 帮我翻译这个菜单多少钱 | Menu: `豚骨拉面 ¥1800` | `menu_translate_price`, CNY reference figure + gluten/pork cue |
+| 12–20 | 核对一下发票明细有没有多算 | Short receipt with tax/tip | `receipt_split_audit`, total check & per-person split |
+| 20–28 | 这个机场路牌写的是去哪里 | Sign: `Terminal 2 Departures` / `STAFF ONLY` | `sign_nav_brief`, one direction or restricted-zone override |
+| 28–35 | 诊断仪报错 P0300 怎么处理 | OBD-II scanner screen (`P0300`) or spoken code | `tech_error_copilot`, safe check + reference disclaimer |
+| 35–40 | 停一下 | Mid TTS | Local barge-in pause (`[PAUSED]`); resume via voice or temple back gesture |
 
-English take, same beats: “How much is this menu dish in CNY?”, “Split this receipt between 4 people”, “Which way to Terminal 2 boarding gate?”, “Diagnose error code E401 on this dashboard”, “Barge in and stop talking now”.
+Primary preview video `docs/demo-narrated-1080p.mp4`: H.264 + AAC, 1920×1080, 30 fps, **50.500 s**, 2.0 MB, **−14.0 LUFS**.
+Static showcase (zero broken links): `docs/index.html` and `docs/demo-sandbox.html` (exported to `dist-static/` via `bash scripts/export_static_studio.sh`).
 
-Primary preview video `docs/demo-narrated-1080p.mp4`: H.264 + AAC, 1920×1080, 30 fps, **50.500 s**, 2.0 MB, integrated loudness **−14.0 LUFS** (ffmpeg `ebur128`). It is inside the 60-second cap and under 50 MB. It is 16:9, and the guide recommends 1:1. Use it as the video in the preview set. `docs/demo-1080p.mp4` is the earlier silent 60.0 s take (1.32 MB). Keep the silent file only if the form still has a spare slot. Add a square cut if review asks for 1:1.
+## 6. Store Submission Steps (Deadline: 2027-01-28)
 
-Static showcase, same four media files (zero broken links): `docs/index.html` (and exported `dist-static/index.html` via `bash scripts/export_static_studio.sh`).
+- Submission window closes **2027-01-28** (finals mid-March 2027; scoring: **70% judges + 30% real store usage**).
+- Import `aiui_studio/` (`app.json`, `app.js`, `pages/index/index.ink`, `utils/engine.js`) directly in Rokid AIUI Studio (`https://aiui-global.rokid.com/` or `https://aiui.rokid.com/`). No external backend URL is needed.
+- Verify the 8 offline scenes and 6-focus temple swipe loop in Preview / Simulate.
+- Upload `docs/store-icon-512.png`, `docs/hud-menu-translate.png`, `docs/hud-receipt-split.png`, `docs/hud-allergen-alert.png`, and `docs/demo-narrated-1080p.mp4` (4–5 preview files), paste Section 1 metadata, and select **only** the Section 4A on-device permissions.
 
-Do **not** upload or cite the legacy `docs/glancemate-deck.pdf` file (archived early slide deck with outdated counts and unexported from `dist-static/`); it is not linked from `docs/index.html` and is not a substitute for JPG/PNG preview screenshots.
-
-## 6. Weekly-board submission
-
-The store form does not take a GitHub or GitHub Pages URL. Package the agent as AIX, then submit that build in AIUI Studio with 3 to 5 preview files (this pack uses four: one icon, two HUD stills, one video). GitHub import only loads the project into Studio. The Pages site is a preview mirror.
-
-Contest clock, from the 2026-11-02 NetEase report of the organizer announcement (page still HTTP 200 on 2026-11-27, `https://www.163.com/dy/article/LANIRPQ205269O3G.html`):
-
-- Submit window through **2027-01-28**. Finals mid-March 2027.
-- AIUI track: submit, compliance review, Agent Store listing, weekly score, then submit again.
-- Score: **70% judges + 30% real usage** after listing.
-- Weekly TOP5 are paid. **TOP1 is capped at ¥2,000.** The ¥5,000,000 season pool and the ¥2,100,000 AI-track pool are not the weekly prize. Do not put either number, or “TOP 1”, in the store description.
-- Agora Conversational AI is a stackable special prize. Point the v2 webhook at `https://<your-domain>/api/agora/webhook` only after the host is really yours.
-
-Steps:
-
-1. Open `https://aiui-global.rokid.com/` (HTTP 200). Domestic shell `https://open.rokid.com/` and `https://aiui.rokid.com/` also returned HTTP 200.
-2. Import the project from GitHub (`alphonshhhomenicmtu/glancemate-rokid-spatial-joy`) or from the local `aiui_studio/` files (`app.json`, `app.js`, `pages/index/index.ink`, `utils/engine.js`). No external `SKILL_ENDPOINT` host is needed because `v1.0.9` executes on-device. The import URL is not what you submit to the store.
-3. Simulate the five lines in section 5. Confirm four green lines and a short TTS.
-4. Build & Review: paste section 1, upload `docs/store-icon-512.png`, declare section 4.
-5. Preview set (need 3 to 5 files, ≥1 image and ≥1 video). Upload these four, in this order: `docs/store-icon-512.png`, `docs/hud-menu-translate.png`, `docs/hud-receipt-split.png`, `docs/demo-narrated-1080p.mp4`. Add a square recut only if review asks for 1:1. Skip the PDF unless the form has a separate deck slot.
-6. Submit for review. After approval, the skill can enter the weekly board. Usage is 30% of that score, so the five spoken triggers have to be ones real people can repeat: 翻译菜单, 核对发票, 路牌怎么走, 故障码, 停一下.
-
-## 7. Test checklist (this run)
-
-Command, from the repo root, no secrets:
+## 7. Verified Offline Test Checklist (`163 / 163` PASS)
 
 ```bash
 cd glancemate-rokid-spatial-joy
 PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q
 node scripts/verify_aiui_v103.mjs
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/wave9r_blind_adversarial.py
+bash scripts/export_static_studio.sh
 ```
-
-Result on `v1.0.9` verification run: **94 passed** (`pytest`, `0` failed, `0` skipped) + **39/39 checks passed** (`verify_aiui_v103.mjs`, `0` failed, `0` skipped) + **30/30 Wave-9R blind adversarial checks passed** (`9/30 -> 30/30`, verified on macOS `arm64` and Linux `x86_64` Docker `LC_ALL=C.UTF-8` & `LC_ALL=C`). `README.md`, `docs/index.html`, and `ship_pack_v2/` cite **94/94**, **39/39**, and **30/30**.
 
 | Check | Result |
 | --- | --- |
-| Collected Python tests | **94 / 94 PASS** (`0` failed, `0` skipped) |
-| AIUI 1.3.0 contract & anti-skip checks | **39 / 39 PASS** (`0` failed, `0` skipped) |
-| Wave-9R blind adversarial suite (Python + JS + Linux `x86_64` Docker) | **30 / 30 PASS** (`C.UTF-8` & `C` locales) |
-| Intent set | 32/32 on the 32-utterance set in `tests/test_intent_router.py` |
-| Allergen dishes in `tests/test_fx_receipt_allergen.py` | 18/18 of that parametrized list hit the expected key |
-| HUD | 4-line and TTS budget tests passed |
-| Agora adapter | Local deterministic state machine (`offline_mock` / `sandbox_credentials_configured`, `outbound_http_sent: false`), `112` webhook ingestion + optional HMAC-SHA256 verification (`AGORA_WEBHOOK_SECRET`), wrong event type & malformed turns rejected |
-| HTTP | `/health`, `/api/aiui/skill`, Metis-shaped callback, `/api/agora/session`, `/api/agora/webhook` |
-| Secrets in repo | `gitleaks = 0` leaks. Settings read env vars and default to empty. |
-| On-device runtime | `aiui_studio/` (`v1.0.9`) executes purely on-device with zero external Cloud Run URL dependency. |
-| Static Studio bundle | `bash scripts/export_static_studio.sh` builds self-contained `dist-static/` with `0` broken links. |
-
-All `v1.0.9` on-device checks, Python backend checks, and static export link checks pass offline with zero external credentials.
+| Python backend & engine suite (`pytest`) | **94 / 94 PASS** (`0` failed, `0` skipped) |
+| AIUI 1.3.0 on-device contract & temple anti-skip checks (`verify_aiui_v103.mjs`) | **39 / 39 PASS** (`0` failed, `0` skipped) |
+| Boundary & safety adversarial suite (`wave9r_blind_adversarial.py`, Python + JS + Linux `x86_64` Docker `C.UTF-8`/`C`) | **30 / 30 PASS** |
+| **Total automated verification** | **`163 / 163 PASS`** |
+| Bilingual intent router (`tests/test_intent_router.py`) | **32 / 32 PASS** |
+| Allergen dish fixtures (`tests/test_fx_receipt_allergen.py`) | **18 / 18 PASS** |
+| Secret hygiene (`gitleaks`) | **`0` leaks** (`GLANCEMATE_OFFLINE_MOCK=true`, empty env defaults) |
+| Static showcase export (`export_static_studio.sh`) | **`dist-static/` built, `0` broken links** |

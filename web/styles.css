@@ -2,8 +2,8 @@
   --bg: #070b09;
   --panel: #0d1411;
   --border: #1b2e24;
-  --emerald: #00ff88;
-  --emerald-dim: #3ad48a;
+  --emerald: #40ff5e;
+  --emerald-dim: #3ad46a;
   --text: #e6f5ec;
   --muted: #98bda8;
   --warn: #ffb020;
@@ -110,9 +110,9 @@ body {
   font-size: 0.72rem;
   padding: 3px 8px;
   border-radius: 6px;
-  background: rgba(0, 255, 136, 0.14);
+  background: rgba(64, 255, 94, 0.14);
   color: var(--emerald);
-  border: 1px solid rgba(0, 255, 136, 0.35);
+  border: 1px solid rgba(64, 255, 94, 0.35);
 }
 
 .badge.muted {
@@ -247,13 +247,13 @@ body {
   justify-content: space-between;
   font-size: 0.72rem;
   color: var(--emerald-dim);
-  border-bottom: 1px dashed rgba(0, 255, 136, 0.2);
+  border-bottom: 1px dashed rgba(64, 255, 94, 0.2);
   padding-bottom: 6px;
 }
 
 .hud-footer-bar {
   border-bottom: none;
-  border-top: 1px dashed rgba(0, 255, 136, 0.2);
+  border-top: 1px dashed rgba(64, 255, 94, 0.2);
   padding-top: 6px;
   padding-bottom: 0;
 }

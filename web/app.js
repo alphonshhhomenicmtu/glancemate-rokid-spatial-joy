@@ -27,8 +27,8 @@
       dietary_profile: "",
     },
     tech_err: {
-      utterance: "仪表盘报错 P0300 怎么处理？",
-      ocr_text: "OBD-II Fault Code: P0300",
+      utterance: "诊断仪报错 P0300 怎么处理？",
+      ocr_text: "OBD-II Scanner Fault Code: P0300",
       split_count: 1,
       dietary_profile: "",
     },

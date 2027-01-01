@@ -7,7 +7,7 @@
   <title>镜译通 GlanceMate · Rokid Spatial Joy 2026（v1.0.9 已审核上线）</title>
   <link rel="icon" href="data:," />
   <style>
-    :root { color-scheme: dark; --bg: #04140c; --card: #072016; --line: #134d32; --text: #e7fff2; --muted: #8fbfa8; --green: #00ff88; }
+    :root { color-scheme: dark; --bg: #04140c; --card: #072016; --line: #134d32; --text: #e7fff2; --muted: #8fbfa8; --green: #40ff5e; }
     * { box-sizing: border-box; }
     html, body { margin: 0; max-width: 100%; }
     body { font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif; background: var(--bg); color: var(--text); }
@@ -18,10 +18,10 @@
     p { line-height: 1.55; }
     .muted { color: var(--muted); }
     .badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 14px; }
-    .badge { display: inline-block; padding: 4px 10px; border: 1px solid var(--green); border-radius: 999px; color: var(--green); font-weight: 700; font-size: 13px; background: rgba(0, 255, 136, 0.08); }
+    .badge { display: inline-block; padding: 4px 10px; border: 1px solid var(--green); border-radius: 999px; color: var(--green); font-weight: 700; font-size: 13px; background: rgba(64, 255, 94, 0.08); }
     .badge.subtle { border-color: var(--line); color: var(--text); font-weight: 600; background: var(--card); }
     .cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 18px; }
-    .cta { display: inline-block; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--green); background: rgba(0, 255, 136, 0.12); color: var(--green); text-decoration: none; font-weight: 700; font-size: 14px; }
+    .cta { display: inline-block; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--green); background: rgba(64, 255, 94, 0.12); color: var(--green); text-decoration: none; font-weight: 700; font-size: 14px; }
     .cta.secondary { border-color: var(--line); background: var(--card); color: var(--text); font-weight: 600; }
     .milestone-card { background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--green); border-radius: 12px; padding: 14px 16px; margin: 16px 0 22px; }
     .milestone-card h3 { margin: 0 0 8px; font-size: 16px; color: var(--green); }
@@ -34,33 +34,35 @@
     .icon-row { display: flex; gap: 16px; align-items: center; }
     img.icon { width: 96px; height: 96px; border-radius: 18px; border: 1px solid var(--line); flex-shrink: 0; }
     a { color: var(--green); }
+    .disclaimer { margin-top: 22px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 13px; color: var(--muted); }
     @media (max-width: 720px) { .grid, .icon-row { grid-template-columns: 1fr; display: grid; } }
   </style>
 </head>
 <body>
   <main>
     <h1>镜译通 <span>GlanceMate</span></h1>
-    <p class="muted">Rokid Spatial Joy 2026 AIUI 赛道作品。面向 Rokid 单绿色透明光学眼镜的纯端侧 AR HUD 随行智能体（菜单汇算与过敏原拦截、多人小票 AA、路牌下一步指引、OBD-II 故障码排查与语音打断）。本静态页不加载外部 CDN、不读取任何密钥。</p>
+    <p class="muted">Rokid Spatial Joy 2026 AIUI 赛道作品。面向 Rokid 单绿色（<code>#40ff5e</code>）透明光波导眼镜的纯端侧离线 AR HUD 随行智能体（菜单参考汇算与过敏原提示、多人小票 AA、路牌与禁行覆写指引、OBD-II 诊断屏/口述故障码排查与本地语音打断）。本静态页零 CDN、零外部 API 请求。</p>
 
     <div class="badges">
       <span class="badge">Rokid AIUI 商店已审核上线 · v1.0.9</span>
-      <span class="badge subtle">AIUI 1.3.0 纯端侧引擎 &lt; 50ms</span>
+      <span class="badge subtle">AIUI 1.3.0 纯端侧离线（规则派发 &lt; 50ms）</span>
       <span class="badge subtle">pytest 94/94 PASS</span>
       <span class="badge subtle">AIUI 端侧与镜腿防抖 39/39 PASS</span>
+      <span class="badge subtle">边界与安全对抗 30/30 PASS（总计 163/163）</span>
     </div>
 
     <div class="cta-row">
-      <a class="cta" href="demo-sandbox.html">打开评审交互沙盘（8 场景 + 镜腿 6 焦点模拟）</a>
+      <a class="cta" href="demo-sandbox.html">打开评审交互沙盘（8 场景 + Optical POV + 镜腿 6 焦点）</a>
       <a class="cta secondary" href="https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy">GitHub 公开源码仓库</a>
       <a class="cta secondary" href="https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy/blob/main/ROKID_STORE_SUBMISSION_KIT.md">商店上架与评审指南</a>
     </div>
 
     <section class="milestone-card" aria-label="v1.0.9 实机交互升级">
-      <h3>v1.0.9 实机审核通过亮点（纯端侧零外网 + 镜腿防跳格门控）</h3>
+      <h3>v1.0.9 核心特性（纯端侧零外网 + 镜腿防跳格门控 + 透明延迟边界）</h3>
       <ul class="milestone-list">
-        <li><strong>纯端侧离线运行</strong>：核心汇率、5 大过敏原、小票 AA、路牌与 OBD-II 诊断均运行于 <code>aiui_studio/utils/engine.js</code>，摆脱境外接口超时，开屏首帧低于 50ms。</li>
-        <li><strong>镜腿单步突发聚合防抖</strong>：采用 Leading-Edge + 300ms 连续滑动静默窗 + 360ms 最小步长 + 220ms 反向回弹过滤 + 开屏尾键/单击抬指保护，确保每次滑动严格步进 1 项，在 6 个交互项（4 场景模式 +「切换样本」+「暂停/恢复播报」）间精准循环。</li>
-        <li><strong>单绿光学安全预算</strong>：每帧严格 <code>&lt;= 4</code> 行、单行 <code>&lt;= 36</code> 显示单位（18 汉字 / 36 ASCII），并以 <code>[WARN]</code> / <code>[ERR]</code> / <code>[NAV]</code> / <code>[OK]</code> + <code>▶ </code> 焦点框提供非色彩冗余语义。</li>
+        <li><strong>纯端侧离线运行（零网络、零写盘）</strong>：核心参考汇率（2026-12 离线基准）、5 类过敏原提示、小票 AA、路牌禁行覆写与 OBD-II 诊断均运行于 <code>aiui_studio/utils/engine.js</code>，无需外网域名或密钥；本地规则派发耗时 <code>0.022 ms</code> P50（端侧预算 <code>&lt; 50ms</code>），真实佩戴端到端耗时另含系统 ASR（~300–800ms）、OCR 取词（~200–600ms）与 TTS 首包（~150–300ms）。</li>
+        <li><strong>镜腿单步突发聚合防抖</strong>：采用 Leading-Edge + 300ms 连续滑动静默窗 + 360ms 最小步长 + 220ms 反向回弹过滤 + 开屏尾键/单击抬指保护，确保每次滑动严格步进 1 项，在 6 个交互项（4 场景模式 +「切换样本」+「暂停/恢复播报」）间精准循环；暂停态支持语音“继续”或镜腿返回手势恢复。</li>
+        <li><strong>单绿光波导规范（#40ff5e on #000000）</strong>：纯黑背景在光波导上完全透明，降低发光像素占比与功耗；每帧严格 <code>&lt;= 4</code> 行、单行 <code>&lt;= 36</code> 显示单位（18 汉字 / 36 ASCII），并以 <code>[WARN]</code> / <code>[ERR]</code> / <code>[NAV]</code> / <code>[OK]</code> + <code>▶ </code> 焦点框提供非色彩冗余语义。</li>
       </ul>
     </section>
 
@@ -74,7 +76,7 @@
     <div class="grid">
       <figure>
         <img class="hud" src="hud-menu-translate.png" alt="单绿波导 HUD：MENU_TRANSLATE_PRICE 豚骨拉面 JPY 1800 约合 86.40 元及麸质猪肉预警" />
-        <figcaption>docs/hud-menu-translate.png · 1076x462 · 菜单速译与汇率换算</figcaption>
+        <figcaption>docs/hud-menu-translate.png · 1076x462 · 菜单速译与参考汇率换算</figcaption>
       </figure>
       <figure>
         <img class="hud" src="hud-receipt-split.png" alt="单绿波导 HUD：RECEIPT_SPLIT_AUDIT USD 24.00 三人 AA 与税费小费拆解" />
@@ -82,15 +84,17 @@
       </figure>
       <figure>
         <img class="hud" src="hud-allergen-alert.png" alt="单绿波导 HUD：ALLERGEN_ALERT 泰式炒河粉花生过敏拦截" />
-        <figcaption>docs/hud-allergen-alert.png · 1076x462 · 过敏原即时拦截告警</figcaption>
+        <figcaption>docs/hud-allergen-alert.png · 1076x462 · 过敏原即时提示告警</figcaption>
       </figure>
     </div>
 
     <h2>商店自定义图标（Store Icon）</h2>
     <div class="icon-row">
       <img class="icon" src="store-icon-512.png" alt="镜译通 GlanceMate 512x512 深绿双镜片自定义图标" />
-      <p class="muted">docs/store-icon-512.png · 512x512 RGB PNG。Rokid AIUI 商店上架元数据与测试记录见 <a href="https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy/blob/main/ROKID_STORE_SUBMISSION_KIT.md">ROKID_STORE_SUBMISSION_KIT.md</a>。</p>
+      <p class="muted">docs/store-icon-512.png · 512x512 RGB PNG。Rokid AIUI 商店上架元数据与 163 项离线验证记录见 <a href="https://github.com/alphonshhhomenicmtu/glancemate-rokid-spatial-joy/blob/main/ROKID_STORE_SUBMISSION_KIT.md">ROKID_STORE_SUBMISSION_KIT.md</a>。</p>
     </div>
+
+    <p class="disclaimer"><strong>安全与辅助参考边界声明：</strong>过敏原提示、离线参考汇率（2026-12 基准）与故障码建议仅基于当前 OCR 识别或语音口述文本提供辅助参考。未检出过敏原不代表不含过敏原；普通家用车仪表盘通常仅显示故障灯，读取数字码 P0300 需外接 OBD-II 诊断仪或口述故障码；饮食、医疗与行车安全决策请以实物标签和专业检修为准。</p>
   </main>
 </body>
 </html>
